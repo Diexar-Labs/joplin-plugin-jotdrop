@@ -1467,7 +1467,8 @@ function setupDrag() {
     }
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || e.target.closest('button, a, input, select, textarea, audio')) return;
+    const control = e.target.closest('button, a, input, select, textarea, audio');
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
