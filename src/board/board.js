@@ -1395,8 +1395,8 @@ function renderLinks(el, info, message, anchor) {
 // ---- dragging ----
 
 // One code path for mouse and finger. A mouse drag starts after a small move; a finger first holds still for a
-// moment, because a finger that moves straight away is scrolling. The dragged card fades and a bar shows where
-// it lands, so nothing shifts until the drop.
+// moment, because a finger that moves straight away is scrolling. The dragged card fades and the target card
+// gets an outline; nothing shifts until the drop.
 function setupDrag() {
   const HOLD_MS = 350;
   const NOISE = 8;
@@ -1408,14 +1408,14 @@ function setupDrag() {
   };
   const begin = (from) => {
     const group = from.card.pinned ? 'pinned' : 'others';
-    drag = { id: from.card.id, group, el: from.el, x: from.x, y: from.y, target: null, after: false, frame: 0 };
+    drag = { id: from.card.id, group, el: from.el, x: from.x, y: from.y, target: null, frame: 0 };
     from.el.classList.add('is-dragging');
     document.documentElement.classList.add('is-card-dragging');
     drag.frame = requestAnimationFrame(autoScroll);
   };
   const finish = (drop) => {
     if (!drag) return;
-    const { id, group, el, target, after, frame } = drag;
+    const { id, group, el, target, frame } = drag;
     cancelAnimationFrame(frame);
     el.classList.remove('is-dragging');
     document.documentElement.classList.remove('is-card-dragging');
@@ -1424,7 +1424,7 @@ function setupDrag() {
     // The click that ends a drag must not open the note.
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 50);
-    if (drop && target) moveCard(id, group, target, after);
+    if (drop && target) moveCard(id, group, target);
   };
 
   els.grid.addEventListener('pointerdown', (e) => {
@@ -1450,7 +1450,11 @@ function setupDrag() {
     drag.y = e.clientY;
     aim();
   });
-  document.addEventListener('pointerup', () => { cancelPending(); finish(true); });
+  document.addEventListener('pointerup', (e) => {
+    cancelPending();
+    if (drag) { drag.x = e.clientX; drag.y = e.clientY; aim(); }
+    finish(true);
+  });
   document.addEventListener('pointercancel', () => { cancelPending(); finish(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish(false); });
   // Once a finger drag runs, the page must not scroll along or show its long-press menu.
@@ -1464,30 +1468,18 @@ function aim() {
   const hit = document.elementFromPoint(drag.x, drag.y);
   let target = hit && hit.closest ? hit.closest('.note-card') : null;
   if (target && !box.contains(target)) target = null;
-  if (!target) {
-    // Between cards or under a short column: the nearest card of the column under the pointer.
-    const col = [...box.children].find((c) => { const r = c.getBoundingClientRect(); return drag.x >= r.left - 8 && drag.x <= r.right + 8 && drag.y >= r.top - 40 && drag.y <= box.getBoundingClientRect().bottom + 40; });
-    let best = Infinity;
-    for (const el of col ? col.children : []) {
-      const r = el.getBoundingClientRect();
-      const distance = Math.abs(drag.y - (r.top + r.bottom) / 2);
-      if (distance < best) { best = distance; target = el; }
-    }
-  }
   if (!target || target === drag.el) {
     drag.target = null;
     return showDrop(null);
   }
-  const r = target.getBoundingClientRect();
   drag.target = target.dataset.id;
-  drag.after = drag.y > r.top + r.height / 2;
-  showDrop(target, drag.after);
+  showDrop(target);
 }
 
-function showDrop(el, after) {
-  if (dropCard) dropCard.classList.remove('drop-before', 'drop-after');
+function showDrop(el) {
+  if (dropCard) dropCard.classList.remove('drop-target');
   dropCard = el || null;
-  if (el) el.classList.add(after ? 'drop-after' : 'drop-before');
+  if (el) el.classList.add('drop-target');
 }
 
 function autoScroll() {
@@ -1506,10 +1498,10 @@ function autoScroll() {
 }
 
 // Counts the notes a search or filter hides too, so clearing it never reshuffles them.
-async function moveCard(id, group, targetId, after) {
+async function moveCard(id, group, targetId) {
   const pinned = group === 'pinned';
   const list = sortCards(state.cards.filter((c) => c.archived === state.archive && c.pinned === pinned));
-  const ranks = planMove(list, id, targetId, after);
+  const ranks = planMove(list, id, targetId);
   if (!ranks.length) return;
   for (const { id: changed, rank } of ranks) state.cards.find((c) => c.id === changed).rank = rank;
   renderGrid();

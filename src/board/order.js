@@ -16,14 +16,13 @@ export function sortCards(cards) {
   return [...cards].sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1));
 }
 
-// `list` is the whole group in board order. Returns the [{ id, rank }] to store: empty when nothing moves.
-export function planMove(list, movedId, targetId, after) {
+// `list` is the whole group in board order. Drop onto a card to take its current slot and shift the cards in between.
+// Returns the [{ id, rank }] to store: empty when nothing moves.
+export function planMove(list, movedId, targetId) {
   const from = list.findIndex((c) => c.id === movedId);
+  const at = list.findIndex((c) => c.id === targetId);
+  if (from < 0 || at < 0 || at === from) return [];
   const rest = list.filter((c) => c.id !== movedId);
-  let at = rest.findIndex((c) => c.id === targetId);
-  if (from < 0 || at < 0) return [];
-  if (after) at++;
-  if (at === from) return [];
   const high = at > 0 ? rest[at - 1].rank : null;
   const low = at < rest.length ? rest[at].rank : null;
   if (high === null) return [{ id: movedId, rank: low + STEP }];

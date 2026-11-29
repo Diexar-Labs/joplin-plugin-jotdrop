@@ -66,14 +66,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card-paper::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; background: var(--note); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); }
 /* The flap has short curves only where its diagonal meets the top and left edges; its top-left stays square. */
 .card-paper::after { content: ""; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; background: color-mix(in oklab, var(--note) 78%, var(--ink)); clip-path: path("M 0 0 H 13 Q 16 0 14 2 L 2 14 Q 0 16 0 13 Z"); }
-/* The dragged card fades and a bar shows where it lands; nothing shifts while dragging. */
+/* The dragged card fades and the card under it gets one blue outline; nothing shifts while dragging. */
 .is-card-dragging, .is-card-dragging * { cursor: grabbing !important; user-select: none; }
 .note-card.is-dragging { opacity: .45; }
-.note-card.drop-before { box-shadow: 0 -6px 0 var(--accent); }
-.note-card.drop-after { box-shadow: 0 6px 0 var(--accent); }
+.note-card.drop-target { outline: 3px solid light-dark(#315fb4, #7daaff); }
 @media (hover: none) { .note-card { -webkit-touch-callout: none; user-select: none; } }
 /* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). */
 .note-card:is(:hover, :focus-visible) .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
+.is-card-dragging .note-card .card-paper { translate: none; filter: none; }
 .card-tape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .note-card.is-pinned .card-tape::before { content: ""; position: absolute; top: -9px; left: 50%; width: 72px; height: 18px; translate: -50% 0; rotate: -4deg; background: color-mix(in srgb, var(--amber) 62%, transparent); }
 :is(.note-card, .swatch).note-red { --note: light-dark(#fbe5e4, #432d30); }
