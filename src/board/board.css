@@ -69,7 +69,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* The dragged card fades and the card under it gets one blue outline; nothing shifts while dragging. */
 .is-card-dragging, .is-card-dragging * { cursor: grabbing !important; user-select: none; }
 .note-card.is-dragging { opacity: .45; }
-.note-card.drop-target { outline: 3px solid light-dark(#315fb4, #7daaff); }
+/* The target border sits behind the paper, with its folded edge and tilt, rather than outlining the card's box. */
+.note-card.drop-target::before { content: ""; position: absolute; inset: -3px; z-index: -2; pointer-events: none; border-radius: 13px 13px 25px 13px; background: light-dark(#315fb4, #7daaff); rotate: var(--tilt, 0deg); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%); }
 @media (hover: none) { .note-card { -webkit-touch-callout: none; user-select: none; } }
 /* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). */
 .note-card:is(:hover, :focus-visible) .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
