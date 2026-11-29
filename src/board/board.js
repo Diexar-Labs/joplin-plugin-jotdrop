@@ -1025,6 +1025,8 @@ function cardEl(c) {
     h('button', { type: 'button', class: 'card-pin', 'aria-pressed': String(c.pinned), title: c.pinned ? t.unpin : t.pin, 'aria-label': c.pinned ? t.unpin : t.pin,
       onclick: (e) => { e.stopPropagation(); undoable(c, 'setPinned', 'pinned', c.pinned ? t.unpinnedNote : t.pinnedNote); } }, icon(PIN, c.pinned)),
     h('div', { class: 'card-actions' }, colorButton(c), reminderButton(c), paperButton(c), shareButton(c), askButton(c, shownNote.askFiles), archiveButton(c), canDraw() && shownNote.image && shownNote.image.drawing ? drawButton(c, shownNote.image) : null));
+  // A release after dragging must not activate a link, preview button or checkbox inside the card.
+  card.addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   card.addEventListener('click', (e) => {
     if (swallowClick || e.target.closest('button, a, input, audio, .card-menu')) return;
     openCard(c.id);
@@ -1399,7 +1401,8 @@ function renderLinks(el, info, message, anchor) {
 // gets an outline; nothing shifts until the drop.
 function setupDrag() {
   const HOLD_MS = 350;
-  const NOISE = 8;
+  const MOUSE_SLOP = 8;
+  const TOUCH_SLOP = 16;
   let pending = null;
 
   const cancelPending = () => {
@@ -1409,6 +1412,7 @@ function setupDrag() {
   const begin = (from) => {
     const group = from.card.pinned ? 'pinned' : 'others';
     drag = { id: from.card.id, group, el: from.el, x: from.x, y: from.y, target: null, frame: 0 };
+    if (from.el.contains(document.activeElement)) document.activeElement.blur();
     from.el.classList.add('is-dragging');
     document.documentElement.classList.add('is-card-dragging');
     drag.frame = requestAnimationFrame(autoScroll);
@@ -1430,16 +1434,20 @@ function setupDrag() {
   els.grid.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || e.target.closest('button, a, input, select, textarea, audio')) return;
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary) return;
+    const control = e.target.closest('button, a, input, select, textarea, audio');
+    // Pin and the bottom action row keep their ordinary focus and tap behavior. Other card controls can be long pressed.
+    if (control && (e.pointerType !== 'touch' || control.closest('.card-pin, .card-actions') || control.matches('input, select, textarea, audio'))) return;
     const card = state.cards.find((c) => c.id === el.dataset.id);
     if (!card) return;
+    if (e.pointerType === 'touch' && (control || e.target.closest('.jd-tagchip'))) e.preventDefault();
     cancelPending();
     pending = { el, card, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
     if (pending.touch) pending.timer = setTimeout(() => { const from = pending; pending = null; if (from) begin(from); }, HOLD_MS);
   });
   document.addEventListener('pointermove', (e) => {
     if (pending) {
-      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < NOISE) return;
+      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < (pending.touch ? TOUCH_SLOP : MOUSE_SLOP)) return;
       if (pending.touch) return cancelPending();
       const from = pending;
       pending = null;
