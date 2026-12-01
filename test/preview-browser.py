@@ -89,11 +89,13 @@ def main():
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
         unchecked = page.locator('[data-id="n1"]').get_by_role("checkbox", name="task 1")
         assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
-        assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1'
+        assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1.2'
         assert unchecked.locator('svg rect').get_attribute('rx') is None
         assert unchecked.locator('svg rect').get_attribute('shape-rendering') == 'crispEdges'
-        assert unchecked.locator('svg rect').get_attribute('y') == '3.5'
-        assert unchecked.locator('svg rect').get_attribute('height') == '17'
+        assert unchecked.locator('svg rect').get_attribute('x') == '3.6'
+        assert unchecked.locator('svg rect').get_attribute('y') == '3.6'
+        assert unchecked.locator('svg rect').get_attribute('width') == '16.8'
+        assert unchecked.locator('svg rect').get_attribute('height') == '16.8'
         page.locator(':root').evaluate("el => el.setAttribute('data-theme', 'light')")
         assert unchecked.evaluate('el => getComputedStyle(el).color') == 'rgb(0, 0, 0)'
         assert unchecked.locator('svg path').count() == 0 and unchecked.text_content() == ""
