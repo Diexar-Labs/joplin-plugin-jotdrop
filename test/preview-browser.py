@@ -91,7 +91,7 @@ def main():
         assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
         assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1.5'
         assert unchecked.locator('svg rect').get_attribute('rx') is None
-        assert unchecked.locator('svg rect').get_attribute('shape-rendering') == 'crispEdges'
+        assert unchecked.locator('svg rect').get_attribute('shape-rendering') is None
         assert unchecked.locator('svg rect').get_attribute('x') == '3.75'
         assert unchecked.locator('svg rect').get_attribute('y') == '3.75'
         assert unchecked.locator('svg rect').get_attribute('width') == '16.5'
