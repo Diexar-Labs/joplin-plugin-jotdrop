@@ -143,7 +143,7 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
@@ -304,10 +304,10 @@ async function load() {
   state.cloud = data.cloud;
   renderCloudButton(data.cloud);
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
 }
@@ -1016,7 +1016,7 @@ function cardEl(c) {
     }));
   }
   const files = shownNote.files || [];
-  if (files.length) card.append(fileChips(c, files));
+  if (state.showCardDetails && files.length) card.append(fileChips(c, files));
   if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);
@@ -1024,17 +1024,19 @@ function cardEl(c) {
   // A word, not only an icon or a colour (colour-blind safe), like the website's mark.
   if (c.listLink) card.append(h('p', { class: 'card-reminder card-listlink', text: `🔗 ${t.liveBadge}` }));
   // At most four #tags on a card, then "+N", like the website and the Obsidian plugin: many tags made the cards long (forum 51337, 20 Nov). The paper drawer chip always stays.
-  const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
-  const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
-  const chips = [
-    ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
-      ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
-      : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
-    ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
-  ];
-  if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
+  if (state.showCardDetails) {
+    const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
+    const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
+    const chips = [
+      ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
+        ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
+        : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
+      ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
+      ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
+    ];
+    if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
+  }
   card.append(
     h('button', { type: 'button', class: 'card-pin', 'aria-pressed': String(c.pinned), title: c.pinned ? t.unpin : t.pin, 'aria-label': c.pinned ? t.unpin : t.pin,
       onclick: (e) => { e.stopPropagation(); undoable(c, 'setPinned', 'pinned', c.pinned ? t.unpinnedNote : t.pinnedNote); } }, icon(PIN, c.pinned)),
