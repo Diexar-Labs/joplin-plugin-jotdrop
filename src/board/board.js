@@ -178,7 +178,7 @@ function checkboxIcon(checked) {
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const box = document.createElementNS(ns, 'rect');
-  for (const [key, value] of Object.entries({ x: '3.6', y: '3.6', width: '16.8', height: '16.8', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'shape-rendering': 'crispEdges' })) box.setAttribute(key, value);
+  for (const [key, value] of Object.entries({ x: '3.75', y: '3.75', width: '16.5', height: '16.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'shape-rendering': 'crispEdges' })) box.setAttribute(key, value);
   svg.append(box);
   if (checked) {
     const tick = document.createElementNS(ns, 'path');
