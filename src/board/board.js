@@ -172,6 +172,21 @@ function icon(path, filled = true) {
   svg.append(p);
   return svg;
 }
+function checkboxIcon(checked) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const box = document.createElementNS(ns, 'rect');
+  for (const [key, value] of Object.entries({ x: '3', y: '3', width: '18', height: '18', rx: '2', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' })) box.setAttribute(key, value);
+  svg.append(box);
+  if (checked) {
+    const tick = document.createElementNS(ns, 'path');
+    for (const [key, value] of Object.entries({ d: 'M7 12.5l3.5 3.5L17 8.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) tick.setAttribute(key, value);
+    svg.append(tick);
+  }
+  return svg;
+}
 const PIN = 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z';
 const PALETTE = 'M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z';
 const BELL = 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z';
@@ -989,12 +1004,12 @@ function cardEl(c) {
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
   if (shownNote.image) card.append(cover(shownNote.image));
-  // A to-do made in Joplin keeps its box in front of the title (forum 51337, 20 Nov); ☐/☑ are shapes, so it reads without colour.
+  // A to-do made in Joplin keeps its box in front of the title (forum 51337, 20 Nov).
   // A note that only got a reminder from this board (it turns into a to-do behind the scenes) stays a plain card.
   if (c.isTodo && !c.madeTodo && c.title) {
     card.append(h('div', { class: `jd-todo-head${c.done ? ' is-done' : ''}` },
       h('button', { type: 'button', class: 'jd-check', role: 'checkbox', 'aria-checked': String(c.done), 'aria-label': c.done ? t.todoUncheck : t.todoCheck,
-        text: c.done ? '☑' : '☐', onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }),
+        onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }, checkboxIcon(c.done)),
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
   if (shownNote.audio) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
@@ -1119,13 +1134,13 @@ function tiltFor(id) {
 }
 
 function task(c, line) {
-  // ☐/☑ are shapes, not colours, so the state is clear without colour vision.
+  // The same drawn box on every platform, with a tick for the checked state.
   const row = h('div', { class: `jd-task${line.checked ? ' is-done' : ''}${line.level ? ` jd-level-${line.level}` : ''}` },
     h('button', { type: 'button', class: 'jd-check', role: 'checkbox', 'aria-checked': String(line.checked), 'aria-label': line.text,
-      text: line.checked ? '☑' : '☐', onclick: (e) => {
+      onclick: (e) => {
         e.stopPropagation();
         tick(c, line, row);
-      } }),
+      } }, checkboxIcon(line.checked)),
     h('span', { text: line.text, 'data-preview-task-text': '' }));
   return row;
 }
@@ -1142,7 +1157,7 @@ async function tick(c, line, row) {
     justTicked = { id: c.id, line: answer.line, at };
     row.classList.add('is-done');
     const box = row.querySelector('.jd-check');
-    box.textContent = '☑';
+    box.replaceChildren(checkboxIcon(true));
     box.setAttribute('aria-checked', 'true');
     setTimeout(() => replaceCard(answer.card), Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
   } catch (error) {
