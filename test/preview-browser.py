@@ -89,6 +89,13 @@ def main():
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
         unchecked = page.locator('[data-id="n1"]').get_by_role("checkbox", name="task 1")
         assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
+        assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1'
+        assert unchecked.locator('svg rect').get_attribute('rx') is None
+        assert unchecked.locator('svg rect').get_attribute('shape-rendering') == 'crispEdges'
+        assert unchecked.locator('svg rect').get_attribute('y') == '3.5'
+        assert unchecked.locator('svg rect').get_attribute('height') == '17'
+        page.locator(':root').evaluate("el => el.setAttribute('data-theme', 'light')")
+        assert unchecked.evaluate('el => getComputedStyle(el).color') == 'rgb(0, 0, 0)'
         assert unchecked.locator('svg path').count() == 0 and unchecked.text_content() == ""
         assert unchecked.evaluate("el => ({button: el.getBoundingClientRect().width, icon: el.querySelector('svg').getBoundingClientRect().width})") == {"button": 26, "icon": 16}
         todo = page.locator('[data-id="todo"]').get_by_role("checkbox", name="Mark to-do as done")
