@@ -127,6 +127,7 @@ let order = [];
 let loadingMore = false;
 let boxes = {};
 let drag = null;
+let pendingDrag = null;
 let dropCard = null;
 let swallowClick = false;
 // Where to land when the board comes back from a note: { id, top, y, shown }, used once by the first render.
@@ -256,8 +257,8 @@ function scheduleReload(wait = 250) {
 }
 
 async function load() {
-  // A drag or an open menu is never pulled from under the user: look again a little later.
-  if (drag || openMenu) return scheduleReload(1000);
+  // A reload from the previous drop must not replace a card during the next long press.
+  if (pendingDrag || drag || openMenu) return scheduleReload(1000);
   let data;
   try {
     data = await post({ type: 'load' });
@@ -265,6 +266,8 @@ async function load() {
     toast(t.failed);
     return;
   }
+  // The press may have started while Joplin was preparing the response.
+  if (pendingDrag || drag || openMenu) return scheduleReload(1000);
   openingCard = false;
   const freshOpen = !!els && data.freshOpenRevision !== appliedOpenRevision && !data.view;
   if (!els) {
@@ -346,6 +349,7 @@ function replaceCard(card) {
     cardPreviews.get(card.id)?.destroy();
     const replacement = cardEl(card);
     old.replaceWith(replacement);
+    refreshDraggedCard();
     cardPreviews.get(card.id)?.fit();
   }
 }
@@ -853,6 +857,10 @@ function columnCount() {
 // were showing, so the page does not jump; `fromTop` is for a new filter or search.
 async function renderGrid(fromTop) {
   const token = ++renderToken;
+  const deferWhilePressing = () => {
+    setTimeout(() => { if (token === renderToken) renderGrid(fromTop); }, 100);
+  };
+  if (pendingDrag || drag) return deferWhilePressing();
   const cards = visibleCards();
   const pinned = sortCards(cards.filter((c) => c.pinned));
   const others = sortCards(cards.filter((c) => !c.pinned));
@@ -861,13 +869,18 @@ async function renderGrid(fromTop) {
   noteCount = cards.length;
   renderSearchHint();
   const count = fromTop ? Math.min(PAGE, all.length) : Math.min(Math.max(PAGE, shown, restore ? restore.shown : 0), all.length);
-  try {
-    await ensurePreviews(all.slice(0, count));
-  } catch {
-    toast(t.failed);
-    return;
+  const needed = all.slice(0, count);
+  if (needed.some((card) => (previews.get(card.id) || {}).updated !== card.updated)) {
+    try {
+      await ensurePreviews(needed);
+    } catch {
+      toast(t.failed);
+      return;
+    }
   }
   if (token !== renderToken) return;
+  // Preview loading can finish after a new press has begun; keep its touch target attached.
+  if (pendingDrag || drag) return deferWhilePressing();
   const scroller = boardScroller();
   const y = scroller.scrollTop;
   columnsShown = columnCount();
@@ -892,6 +905,7 @@ async function renderGrid(fromTop) {
   order = all;
   shown = 0;
   place(count);
+  refreshDraggedCard();
   scroller.scrollTop = restore ? restore.y : (fromTop ? 0 : y);
   // Photos load after this, so the opened card itself is put back where it was and held there; a board built again keeps the hold.
   if (restore && restore.id) holdCard(restore.id, restore.top);
@@ -1025,6 +1039,8 @@ function cardEl(c) {
     h('button', { type: 'button', class: 'card-pin', 'aria-pressed': String(c.pinned), title: c.pinned ? t.unpin : t.pin, 'aria-label': c.pinned ? t.unpin : t.pin,
       onclick: (e) => { e.stopPropagation(); undoable(c, 'setPinned', 'pinned', c.pinned ? t.unpinnedNote : t.pinnedNote); } }, icon(PIN, c.pinned)),
     h('div', { class: 'card-actions' }, colorButton(c), reminderButton(c), paperButton(c), shareButton(c), askButton(c, shownNote.askFiles), archiveButton(c), canDraw() && shownNote.image && shownNote.image.drawing ? drawButton(c, shownNote.image) : null));
+  // A release after dragging must not activate a link, preview button or checkbox inside the card.
+  card.addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   card.addEventListener('click', (e) => {
     if (swallowClick || e.target.closest('button, a, input, audio, .card-menu')) return;
     openCard(c.id);
@@ -1395,27 +1411,36 @@ function renderLinks(el, info, message, anchor) {
 // ---- dragging ----
 
 // One code path for mouse and finger. A mouse drag starts after a small move; a finger first holds still for a
-// moment, because a finger that moves straight away is scrolling. The dragged card fades and a bar shows where
-// it lands, so nothing shifts until the drop.
+// moment, because a finger that moves straight away is scrolling. The dragged card fades and the target card
+// gets an outline; nothing shifts until the drop.
 function setupDrag() {
   const HOLD_MS = 350;
-  const NOISE = 8;
-  let pending = null;
+  const MOUSE_SLOP = 8;
+  const TOUCH_SLOP = 16;
 
   const cancelPending = () => {
-    if (pending) clearTimeout(pending.timer);
-    pending = null;
+    if (pendingDrag) clearTimeout(pendingDrag.timer);
+    pendingDrag = null;
   };
   const begin = (from) => {
-    const group = from.card.pinned ? 'pinned' : 'others';
-    drag = { id: from.card.id, group, el: from.el, x: from.x, y: from.y, target: null, after: false, frame: 0 };
-    from.el.classList.add('is-dragging');
+    // A redraw can replace the pressed card. Touch follows the card under the finger; a mouse keeps its original card.
+    const hit = document.elementFromPoint(from.lastX, from.lastY);
+    const el = from.source === 'touch'
+      ? hit?.closest?.('.note-card')
+      : els.grid.querySelector(`[data-id="${from.cardId}"]`);
+    if (!el || !els.grid.contains(el)) return;
+    const card = state.cards.find((c) => c.id === el.dataset.id);
+    if (!card) return;
+    const group = card.pinned ? 'pinned' : 'others';
+    drag = { id: card.id, group, el, x: from.lastX, y: from.lastY, source: from.source, pointerId: from.pointerId, touchId: from.touchId, target: null, frame: 0, cancel: () => finish(false) };
+    if (el.contains(document.activeElement)) document.activeElement.blur();
+    el.classList.add('is-dragging');
     document.documentElement.classList.add('is-card-dragging');
     drag.frame = requestAnimationFrame(autoScroll);
   };
   const finish = (drop) => {
     if (!drag) return;
-    const { id, group, el, target, after, frame } = drag;
+    const { id, group, el, target, frame } = drag;
     cancelAnimationFrame(frame);
     el.classList.remove('is-dragging');
     document.documentElement.classList.remove('is-card-dragging');
@@ -1424,38 +1449,109 @@ function setupDrag() {
     // The click that ends a drag must not open the note.
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 50);
-    if (drop && target) moveCard(id, group, target, after);
+    if (drop && target) moveCard(id, group, target);
   };
 
+  const touchCard = (target) => {
+    const el = target.closest?.('.note-card');
+    if (!el || !els.grid.contains(el) || openMenu || target.closest('.card-pin, .card-actions, input, select, textarea, audio')) return null;
+    return state.cards.some((card) => card.id === el.dataset.id) ? el : null;
+  };
+  const touchById = (touches, id) => Array.from(touches).find((touch) => touch.identifier === id);
+
+  // A touch uses touch events alone. Pointer events remain the mouse and pen path.
   els.grid.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') {
+      if (touchCard(e.target) && e.target.closest('button, a, .jd-tagchip')) e.preventDefault();
+      return;
+    }
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || e.target.closest('button, a, input, select, textarea, audio')) return;
-    const card = state.cards.find((c) => c.id === el.dataset.id);
-    if (!card) return;
+    const control = e.target.closest('button, a, input, select, textarea, audio');
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
+    if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
-    pending = { el, card, x: e.clientX, y: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
-    if (pending.touch) pending.timer = setTimeout(() => { const from = pending; pending = null; if (from) begin(from); }, HOLD_MS);
+    pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
+    if (pendingDrag.touch) pendingDrag.timer = setTimeout(() => { const from = pendingDrag; pendingDrag = null; if (from?.source === 'pointer') begin(from); }, HOLD_MS);
   });
   document.addEventListener('pointermove', (e) => {
-    if (pending) {
-      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < NOISE) return;
-      if (pending.touch) return cancelPending();
-      const from = pending;
-      pending = null;
+    if (e.pointerType === 'touch') return;
+    if (pendingDrag?.source === 'pointer' && pendingDrag.pointerId === e.pointerId) {
+      pendingDrag.lastX = e.clientX;
+      pendingDrag.lastY = e.clientY;
+      if (Math.hypot(e.clientX - pendingDrag.x, e.clientY - pendingDrag.y) < (pendingDrag.touch ? TOUCH_SLOP : MOUSE_SLOP)) return;
+      if (pendingDrag.touch) return cancelPending();
+      const from = pendingDrag;
+      pendingDrag = null;
       begin(from);
     }
-    if (!drag) return;
+    if (!drag || drag.source !== 'pointer' || drag.pointerId !== e.pointerId) return;
     drag.x = e.clientX;
     drag.y = e.clientY;
     aim();
   });
-  document.addEventListener('pointerup', () => { cancelPending(); finish(true); });
-  document.addEventListener('pointercancel', () => { cancelPending(); finish(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish(false); });
-  // Once a finger drag runs, the page must not scroll along or show its long-press menu.
-  document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
-  document.addEventListener('contextmenu', (e) => { if (pending || drag) e.preventDefault(); });
+  document.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (pendingDrag?.source === 'pointer' && pendingDrag.pointerId === e.pointerId) cancelPending();
+    if (!drag || drag.source !== 'pointer' || drag.pointerId !== e.pointerId) return;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    aim();
+    finish(true);
+  });
+  document.addEventListener('pointercancel', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (pendingDrag?.source === 'pointer' && pendingDrag.pointerId === e.pointerId) cancelPending();
+    if (drag?.source === 'pointer' && drag.pointerId === e.pointerId) finish(false);
+  });
+
+  const onTouchMove = (e) => {
+    if (pendingDrag?.source === 'touch') {
+      const touch = touchById(e.touches, pendingDrag.touchId);
+      if (!touch || e.touches.length !== 1 || !e.cancelable || Math.hypot(touch.clientX - pendingDrag.x, touch.clientY - pendingDrag.y) >= TOUCH_SLOP) return cancelPending();
+      pendingDrag.lastX = touch.clientX;
+      pendingDrag.lastY = touch.clientY;
+      return;
+    }
+    if (drag?.source !== 'touch') return;
+    const touch = touchById(e.touches, drag.touchId);
+    if (!touch || e.touches.length !== 1 || !e.cancelable) return finish(false);
+    e.preventDefault();
+    drag.x = touch.clientX;
+    drag.y = touch.clientY;
+    aim();
+  };
+  const onTouchEnd = (e) => {
+    if (pendingDrag?.source === 'touch' && touchById(e.changedTouches, pendingDrag.touchId)) cancelPending();
+    if (drag?.source !== 'touch') return;
+    const touch = touchById(e.changedTouches, drag.touchId);
+    if (!touch) return;
+    drag.x = touch.clientX;
+    drag.y = touch.clientY;
+    aim();
+    finish(true);
+  };
+  const onTouchCancel = (e) => {
+    if (pendingDrag?.source === 'touch' && touchById(e.changedTouches, pendingDrag.touchId)) cancelPending();
+    if (drag?.source === 'touch' && touchById(e.changedTouches, drag.touchId)) finish(false);
+  };
+  window.addEventListener('touchstart', (e) => {
+    if (pendingDrag?.source === 'touch') cancelPending();
+    if (drag?.source === 'touch') finish(false);
+    if (e.touches.length !== 1) return;
+    const touch = e.changedTouches[0];
+    if (!touch || !touchCard(e.target)) return;
+    cancelPending();
+    pendingDrag = { source: 'touch', touchId: touch.identifier, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastY: touch.clientY, timer: 0 };
+    pendingDrag.timer = setTimeout(() => { const from = pendingDrag; pendingDrag = null; if (from?.source === 'touch') begin(from); }, HOLD_MS);
+  }, { capture: true, passive: true });
+  // Register before any press so the browser can let the active drag prevent its first move from scrolling.
+  els.grid.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+  els.grid.addEventListener('touchend', onTouchEnd, { capture: true });
+  els.grid.addEventListener('touchcancel', onTouchCancel, { capture: true });
+  (desktopBoard() ? boardScroller() : window).addEventListener('scroll', () => { if (pendingDrag?.source === 'touch') cancelPending(); }, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { cancelPending(); finish(false); } });
+  document.addEventListener('contextmenu', (e) => { if (pendingDrag || drag) e.preventDefault(); });
   document.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('.note-card')) e.preventDefault(); });
 }
 
@@ -1464,30 +1560,33 @@ function aim() {
   const hit = document.elementFromPoint(drag.x, drag.y);
   let target = hit && hit.closest ? hit.closest('.note-card') : null;
   if (target && !box.contains(target)) target = null;
-  if (!target) {
-    // Between cards or under a short column: the nearest card of the column under the pointer.
-    const col = [...box.children].find((c) => { const r = c.getBoundingClientRect(); return drag.x >= r.left - 8 && drag.x <= r.right + 8 && drag.y >= r.top - 40 && drag.y <= box.getBoundingClientRect().bottom + 40; });
-    let best = Infinity;
-    for (const el of col ? col.children : []) {
-      const r = el.getBoundingClientRect();
-      const distance = Math.abs(drag.y - (r.top + r.bottom) / 2);
-      if (distance < best) { best = distance; target = el; }
-    }
-  }
-  if (!target || target === drag.el) {
+  if (!target || target.dataset.id === drag.id) {
     drag.target = null;
     return showDrop(null);
   }
-  const r = target.getBoundingClientRect();
   drag.target = target.dataset.id;
-  drag.after = drag.y > r.top + r.height / 2;
-  showDrop(target, drag.after);
+  showDrop(target);
 }
 
-function showDrop(el, after) {
-  if (dropCard) dropCard.classList.remove('drop-before', 'drop-after');
+function showDrop(el) {
+  if (dropCard) dropCard.classList.remove('drop-target');
   dropCard = el || null;
-  if (el) el.classList.add(after ? 'drop-after' : 'drop-before');
+  if (el) el.classList.add('drop-target');
+}
+
+function refreshDraggedCard() {
+  if (!drag) return;
+  const current = els.grid.querySelector(`[data-id="${drag.id}"]`);
+  if (!current) return drag.cancel();
+  if (current !== drag.el) {
+    drag.el.classList.remove('is-dragging');
+    drag.el = current;
+    current.classList.add('is-dragging');
+  }
+  if (dropCard && !dropCard.isConnected) {
+    drag.target = null;
+    showDrop(null);
+  }
 }
 
 function autoScroll() {
@@ -1506,10 +1605,10 @@ function autoScroll() {
 }
 
 // Counts the notes a search or filter hides too, so clearing it never reshuffles them.
-async function moveCard(id, group, targetId, after) {
+async function moveCard(id, group, targetId) {
   const pinned = group === 'pinned';
   const list = sortCards(state.cards.filter((c) => c.archived === state.archive && c.pinned === pinned));
-  const ranks = planMove(list, id, targetId, after);
+  const ranks = planMove(list, id, targetId);
   if (!ranks.length) return;
   for (const { id: changed, rank } of ranks) state.cards.find((c) => c.id === changed).rank = rank;
   renderGrid();
