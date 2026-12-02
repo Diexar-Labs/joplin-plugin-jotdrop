@@ -1223,14 +1223,40 @@ function queueCoverFallback(img, fallback) {
 function cover(image) {
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
   if (location.protocol === 'about:' && !desktopBoard()) coverFilePolicy.failed(image.url);
+  img.addEventListener('load', () => {
+    if (img.dataset.fallback !== '1' || img.dataset.thumbnail || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(image.mime || '')) return;
+    img.dataset.thumbnail = 'pending';
+    const remember = () => {
+      if (!img.isConnected || !img.naturalWidth || !img.naturalHeight) return;
+      try {
+        let thumbnail = '';
+        if (/^image\/(?:png|jpeg|webp)$/i.test(image.mime || '') && Math.max(img.naturalWidth, img.naturalHeight) <= 800 && img.src.length <= 256 * 1024) {
+          thumbnail = img.src;
+        } else {
+          const scale = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          thumbnail = canvas.toDataURL('image/webp', 0.82);
+        }
+        if (thumbnail.length <= 512 * 1024) post({ type: 'cacheCoverThumbnail', id: image.id, thumbnail }).catch(() => {});
+      } catch { /* A cover that cannot be drawn still displays normally. */ }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(remember, { timeout: 2000 });
+    else setTimeout(remember, 0);
+  });
   const fallback = async () => {
     if (!img.isConnected || img.dataset.fallback) return;
     img.dataset.fallback = '1';
     coverObserver?.unobserve(img.parentElement);
     coverFallbacks.delete(img.parentElement);
     try {
-      const url = await post({ type: 'imageData', id: image.id, mime: image.mime });
-      if (img.isConnected) img.src = url;
+      const result = await post({ type: 'coverData', id: image.id, mime: image.mime });
+      if (img.isConnected) {
+        if (result.thumbnail) img.dataset.thumbnail = 'cached';
+        img.src = result.url;
+      }
     } catch { img.remove(); }
   };
   img.addEventListener('error', () => {

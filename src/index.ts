@@ -9,6 +9,7 @@ import { boardRank } from './board/order.js';
 import { isAdvancedSearch } from './board/search.js';
 import { fileChip, resourceLinks, soundLinks } from './fileChips.mjs';
 import { resourceBytesFromResponse } from './resourceData.mjs';
+import { createCoverCache } from './coverCache.mjs';
 import { aiFileKinds, registerAiSettings, setupAsk } from './ai';
 
 // JotDrop for Joplin. One special note is the board: when it is open, the JotDrop editor view
@@ -30,6 +31,8 @@ const PREVIEW_CHARS = 6000;
 const views = new Set<string>();
 // Per image resource: where the webview can load it, and whether it is a JotDrop drawing (its lines travel inside the PNG).
 const imageCache = new Map<string, { url: string | null; drawing: boolean; mime: string } | null>();
+// Encoded thumbnails only, at most 4 MiB of data URL characters. Joplin keeps the originals.
+const coverCache = createCoverCache(4 * 1024 * 1024);
 let platform = 'desktop';
 // The board note, kept in memory so the editor activation check can answer without a lookup.
 let boardId: string | null = null;
@@ -350,6 +353,12 @@ async function imageData(id: string, mime?: string) {
 	return `data:${mime};base64,${base64(await resourceBytes(id))}`;
 }
 
+function cacheCoverThumbnail(id: string, thumbnail: string) {
+	if (!/^[a-f0-9]{32}$/i.test(id) || typeof thumbnail !== 'string' || thumbnail.length > 512 * 1024) return false;
+	if (!/^data:image\/(?:webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(thumbnail)) return false;
+	return coverCache.set(id, thumbnail);
+}
+
 // A drawing (a PNG with its lines inside, the same format as the JotDrop app) becomes a resource; the note gets its
 // embed, or an earlier drawing's embed is pointed at the new one. Always a new resource, so the earlier picture stays.
 // The resource API takes a file path, and only desktop can write one.
@@ -470,6 +479,8 @@ async function answer(message: any) {
 		return cardFor(note.id);
 	}
 	case 'imageData': return imageData(message.id, message.mime);
+	case 'coverData': return coverCache.get(message.id, () => imageData(message.id, message.mime));
+	case 'cacheCoverThumbnail': return cacheCoverThumbnail(message.id, message.thumbnail);
 	case 'drawingData': return base64(await resourceBytes(message.id));
 	case 'saveDrawing': return saveDrawing(message);
 	case 'cloud': return openCloud(notifyBoards);
