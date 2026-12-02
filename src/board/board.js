@@ -145,7 +145,7 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
@@ -390,10 +390,10 @@ async function load() {
   state.cloud = data.cloud;
   renderCloudButton(data.cloud);
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
 }
@@ -1075,6 +1075,29 @@ async function loadMore() {
   loadMore();
 }
 
+const MAX_FILE_CHIP_PREVIEW_LINES = 5;
+// Source rows can wrap, so use the lines actually shown on this card at its current width.
+function previewBodyLines(preview) {
+  const textLines = (node) => {
+    const style = getComputedStyle(node);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.45;
+    return Math.max(1, Math.round(node.getBoundingClientRect().height / lineHeight));
+  };
+  let lines = 0;
+  for (const row of preview.children) {
+    if (row.classList.contains('jd-card-table')) {
+      lines += row.querySelectorAll('tr').length;
+      const more = row.querySelector('.jd-table-more');
+      if (more) lines += textLines(more);
+    } else {
+      const text = row.querySelector('[data-preview-task-text]') || row;
+      lines += textLines(text);
+    }
+    if (lines > MAX_FILE_CHIP_PREVIEW_LINES) break;
+  }
+  return lines;
+}
+
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
   const lines = previewLines(shownNote.body, c.title, Infinity, Infinity);
@@ -1083,7 +1106,7 @@ function cardEl(c) {
   const urls = noteUrls(shownNote.body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${shownNote.image ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
@@ -1097,8 +1120,10 @@ function cardEl(c) {
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
   if (shownNote.audio) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
+  let preview;
+  let filesEl;
   if (lines.length) {
-    const preview = h('div', { class: 'note-preview' });
+    preview = h('div', { class: 'note-preview' });
     card.append(preview);
     // Only tasks: a checklist card. Tasks and other text: a mixed card, its tasks with real boxes too, in the note's
     // own order (JotDrop design kaarten-en-lijsten, part 5).
@@ -1112,10 +1137,15 @@ function cardEl(c) {
         : task(c, line),
       height: () => window.innerHeight,
       openLabel: t.openNote, checkedLabel: t.checkedItems, open: () => openCard(c.id),
+      changed: () => { if (filesEl) filesEl.hidden = !state.showCardDetails && previewBodyLines(preview) > MAX_FILE_CHIP_PREVIEW_LINES; },
     }));
   }
   const files = shownNote.files || [];
-  if (files.length) card.append(fileChips(c, files));
+  if (files.length) {
+    filesEl = fileChips(c, files);
+    filesEl.hidden = !state.showCardDetails && Boolean(preview);
+    card.append(filesEl);
+  }
   if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);
@@ -1126,12 +1156,12 @@ function cardEl(c) {
   const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
   const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
   const chips = [
-    ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
+    ...c.tags.filter((tag) => isPaperDrawer(tag) || (state.showCardDetails && plainTags.indexOf(tag) < MAX_TAG_CHIPS)).map((tag) => (isPaperDrawer(tag)
       ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
       : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
-    ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
+    ...(state.showCardDetails && hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
+    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url, draggable: 'false',
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), h('span', { class: 'link-chip-label', text: urlHost(url) }))) : []),
   ];
   if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
   card.append(
@@ -1288,12 +1318,14 @@ function dueBadge(c) {
 
 function cover(image) {
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
+  const frame = h('div', { class: 'card-cover-frame' }, img);
+  const remove = () => { frame.closest('.note-card')?.classList.remove('has-cover'); frame.remove(); };
   img.addEventListener('error', async () => {
-    if (img.dataset.fallback) return img.remove();
+    if (img.dataset.fallback) return remove();
     img.dataset.fallback = '1';
-    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { remove(); }
   });
-  return img;
+  return frame;
 }
 
 function colorButton(c) {
@@ -1574,7 +1606,7 @@ function setupDrag() {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
     const control = e.target.closest('button, a, input, select, textarea, audio');
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
