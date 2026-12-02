@@ -1106,7 +1106,7 @@ function cardEl(c) {
   const urls = noteUrls(shownNote.body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${shownNote.image ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
@@ -1160,8 +1160,8 @@ function cardEl(c) {
       ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
       : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
     ...(state.showCardDetails && hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))) : []),
+    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url, draggable: 'false',
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), h('span', { class: 'link-chip-label', text: urlHost(url) }))) : []),
   ];
   if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
   card.append(
@@ -1318,12 +1318,14 @@ function dueBadge(c) {
 
 function cover(image) {
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
+  const frame = h('div', { class: 'card-cover-frame' }, img);
+  const remove = () => { frame.closest('.note-card')?.classList.remove('has-cover'); frame.remove(); };
   img.addEventListener('error', async () => {
-    if (img.dataset.fallback) return img.remove();
+    if (img.dataset.fallback) return remove();
     img.dataset.fallback = '1';
-    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { remove(); }
   });
-  return img;
+  return frame;
 }
 
 function colorButton(c) {
@@ -1604,7 +1606,7 @@ function setupDrag() {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
     const control = e.target.closest('button, a, input, select, textarea, audio');
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
