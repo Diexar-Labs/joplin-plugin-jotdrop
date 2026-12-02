@@ -96,8 +96,12 @@ def main():
         assert unchecked.locator('svg rect').get_attribute('y') == '3.75'
         assert unchecked.locator('svg rect').get_attribute('width') == '16.5'
         assert unchecked.locator('svg rect').get_attribute('height') == '16.5'
+        assert unchecked.locator('svg rect').get_attribute('stroke') == 'currentColor'
+        for theme in ('light', 'dark'):
+            page.locator(':root').evaluate("(el, theme) => el.setAttribute('data-theme', theme)", theme)
+            colors = unchecked.evaluate("el => ({box: getComputedStyle(el).color, card: getComputedStyle(el.closest('.note-card')).color})")
+            assert colors['box'] == colors['card'], (theme, colors)
         page.locator(':root').evaluate("el => el.setAttribute('data-theme', 'light')")
-        assert unchecked.evaluate('el => getComputedStyle(el).color') == 'rgb(0, 0, 0)'
         assert unchecked.locator('svg path').count() == 0 and unchecked.text_content() == ""
         assert unchecked.evaluate("el => ({button: el.getBoundingClientRect().width, icon: el.querySelector('svg').getBoundingClientRect().width})") == {"button": 26, "icon": 16}
         todo = page.locator('[data-id="todo"]').get_by_role("checkbox", name="Mark to-do as done")
@@ -119,7 +123,7 @@ def main():
         assert state(mixed) == {"mode": "mixed", "visible-tasks": "2", "hidden-tasks": "0", "checked-tasks": "0"}, state(mixed)
         assert mixed.get_by_role("checkbox").count() == 2 and mixed.get_by_role("checkbox", name="MB").get_attribute("aria-checked") == "true"
         assert mixed.get_by_role("checkbox", name="MB").locator('svg path').count() == 1
-        assert "☐" not in mixed.locator(".note-preview").text_content().replace(mixed.get_by_role("checkbox", name="MA").text_content(), "", 1)
+        assert mixed.get_by_role("checkbox", name="MA").text_content() == ""
         # Levels: 3 on the card, deeper items stay on the third; a bullet shows as •.
         levels = page.locator('[data-id="levels"]')
         classes = levels.locator(".note-preview > *").evaluate_all("els=>els.map(el=>[...el.classList].filter(c=>c.startsWith('jd-level-')).join(''))")
@@ -129,7 +133,7 @@ def main():
         # the new order; the line the plugin reports is the one the stroke follows.
         page.evaluate("window.moveChecked = true")
         moving = page.locator('[data-id="moving"]')
-        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.replace(/[☐☑]/,'').trim())")
+        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.trim())")
         moving.get_by_role("checkbox", name="one", exact=True).click()
         page.wait_for_function("id => messages.some(m=>m.type==='toggleTask'&&m.id===id&&m.line===1&&m.checked)", arg="moving")
         page.wait_for_timeout(100)
