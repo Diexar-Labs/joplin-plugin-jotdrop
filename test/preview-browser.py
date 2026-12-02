@@ -265,7 +265,7 @@ def main():
             tall.route("http://jotdrop.test/**", serve)
             tall.add_init_script(bridge.replace('"platform": "desktop"', f'"platform": "{platform}"') + """
               window.data.cards = data.cards.filter(c => c.id === 'n10');
-              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 20}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
+              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 21}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
               window.moveChecked = true;
               const post = webviewApi.postMessage;
               webviewApi.postMessage = async message => {
