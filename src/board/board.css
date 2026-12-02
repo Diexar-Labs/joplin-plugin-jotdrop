@@ -94,6 +94,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :is(.note-card, .swatch).note-gray { --note: light-dark(#e8ebef, #33383f); }
 
 .card-cover-frame { width: calc(100% + 29px); max-height: 220px; margin: -13.5px -14.5px 10px; overflow: hidden; border-radius: 9.5px 9.5px 0 0; transform-origin: center -.5px; rotate: var(--tilt, 0deg); transition: translate .15s ease; }
+:root[data-platform="desktop"] .card-cover-frame { width: calc(100% + 28px); margin-right: -13.5px; border-top-right-radius: 8.5px; }
 .card-cover { display: block; width: 100%; max-height: 220px; object-fit: cover; scale: 1.06; transition: translate .15s ease; }
 .jd-todo-head { display: flex; align-items: flex-start; gap: 4px; }
 .jd-todo-head h3 { flex: 1 1 auto; min-width: 0; }
