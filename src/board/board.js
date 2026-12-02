@@ -157,7 +157,7 @@ function restoreBoardScroll(scroller, y, hold = null) {
 function holdTaskScroll(id) {
   releaseTaskScroll();
   const scroller = boardScroller();
-  const hold = { id, y: scroller.scrollTop, timer: 0, poll: 0 };
+  const hold = { id, y: scroller.scrollTop, timer: 0, poll: 0, maxTimer: 0 };
   taskScrollHold = hold;
   // WebView may adjust scroll after a focused row moves or the card is replaced.
   // Keep the tap position until the update settles; a new user gesture ends the hold.
@@ -167,11 +167,12 @@ function holdTaskScroll(id) {
     hold.poll = setTimeout(keep, 16);
   };
   hold.poll = setTimeout(keep, 16);
+  hold.maxTimer = setTimeout(() => { if (taskScrollHold === hold) releaseTaskScroll(); }, 10000);
+  return hold;
 }
 
-function settleTaskScroll(id) {
-  if (taskScrollHold?.id !== id) return;
-  const hold = taskScrollHold;
+function settleTaskScroll(hold) {
+  if (taskScrollHold !== hold) return;
   if (hold.timer) clearTimeout(hold.timer);
   hold.timer = setTimeout(() => { if (taskScrollHold === hold) releaseTaskScroll(); }, 700);
 }
@@ -179,6 +180,7 @@ function settleTaskScroll(id) {
 function releaseTaskScroll() {
   if (taskScrollHold?.timer) clearTimeout(taskScrollHold.timer);
   if (taskScrollHold?.poll) clearTimeout(taskScrollHold.poll);
+  if (taskScrollHold?.maxTimer) clearTimeout(taskScrollHold.maxTimer);
   taskScrollHold = null;
 }
 
@@ -535,6 +537,7 @@ function buildShell() {
     showToTop(); releaseTaskHeightIfOffscreen(); scheduleRemember();
   }, { passive: true });
   for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) window.addEventListener(type, releaseTaskScroll, { capture: true, passive: true });
+  window.addEventListener('click', (e) => { if (!e.target.closest?.('.jd-task .jd-check')) releaseTaskScroll(); }, true);
   window.addEventListener('blur', flushRemember);
   window.addEventListener('pagehide', flushRemember);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushRemember(); });
@@ -1216,18 +1219,18 @@ function task(c, line) {
 // edit time, so another tap on it meanwhile is refused instead of hitting the wrong line.
 async function tick(c, line, row) {
   const at = performance.now();
-  holdTaskScroll(c.id);
+  const scrollHold = holdTaskScroll(c.id);
   if (!line.checked) holdTaskCardHeight(c.id);
   justTicked = line.checked ? undefined : { id: c.id, line: line.line, at };
   try {
     const answer = await post({ type: 'toggleTask', id: c.id, line: line.line, checked: !line.checked, expectedUpdated: c.updated });
-    if (answer.line === line.line || line.checked) { replaceCard(answer.card); settleTaskScroll(c.id); return; }
+    if (answer.line === line.line || line.checked) { replaceCard(answer.card); settleTaskScroll(scrollHold); return; }
     justTicked = { id: c.id, line: answer.line, at };
     row.classList.add('is-done');
     const box = row.querySelector('.jd-check');
     box.textContent = '☑';
     box.setAttribute('aria-checked', 'true');
-    setTimeout(() => { replaceCard(answer.card); settleTaskScroll(c.id); }, Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
+    setTimeout(() => { replaceCard(answer.card); settleTaskScroll(scrollHold); }, Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
   } catch (error) {
     if (!line.checked && taskHeightHold) {
       taskHeightHold.delete(c.id);
@@ -1235,7 +1238,7 @@ async function tick(c, line, row) {
     }
     toast(String(error && error.message).includes('changed') ? t.changed : t.failed);
     await load();
-    settleTaskScroll(c.id);
+    settleTaskScroll(scrollHold);
   }
 }
 
