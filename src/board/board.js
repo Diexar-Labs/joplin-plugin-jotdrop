@@ -978,13 +978,10 @@ async function loadMore() {
 
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
-  const bodyWithFiles = shownNote.bodyWithFiles ?? shownNote.body;
-  // An attachment-only note still needs a preview if its saved preview has no text.
-  const body = state.showCardDetails ? shownNote.body : (bodyWithFiles?.trim() ? bodyWithFiles : (shownNote.files || []).map((file) => file.name).filter(Boolean).join('\n'));
-  const lines = previewLines(body, c.title, Infinity, Infinity);
+  const lines = previewLines(shownNote.body, c.title, Infinity, Infinity);
   // One chip per site: three links to the same site would show three identical chips.
   const hosts = new Set();
-  const urls = noteUrls(body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
+  const urls = noteUrls(shownNote.body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
   const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
@@ -1027,17 +1024,19 @@ function cardEl(c) {
   // A word, not only an icon or a colour (colour-blind safe), like the website's mark.
   if (c.listLink) card.append(h('p', { class: 'card-reminder card-listlink', text: `🔗 ${t.liveBadge}` }));
   // At most four #tags on a card, then "+N", like the website and the Obsidian plugin: many tags made the cards long (forum 51337, 20 Nov). The paper drawer chip always stays.
-  const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
-  const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
-  const chips = [
-    ...c.tags.filter((tag) => isPaperDrawer(tag) || (state.showCardDetails && plainTags.indexOf(tag) < MAX_TAG_CHIPS)).map((tag) => (isPaperDrawer(tag)
-      ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
-      : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
-    ...(state.showCardDetails && hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))) : []),
-  ];
-  if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
+  if (state.showCardDetails) {
+    const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
+    const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
+    const chips = [
+      ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
+        ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
+        : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
+      ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
+      ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
+    ];
+    if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
+  }
   card.append(
     h('button', { type: 'button', class: 'card-pin', 'aria-pressed': String(c.pinned), title: c.pinned ? t.unpin : t.pin, 'aria-label': c.pinned ? t.unpin : t.pin,
       onclick: (e) => { e.stopPropagation(); undoable(c, 'setPinned', 'pinned', c.pinned ? t.unpinnedNote : t.pinnedNote); } }, icon(PIN, c.pinned)),
