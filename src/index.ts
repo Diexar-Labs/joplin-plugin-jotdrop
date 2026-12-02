@@ -31,8 +31,8 @@ const PREVIEW_CHARS = 6000;
 const views = new Set<string>();
 // Per image resource: where the webview can load it, and whether it is a JotDrop drawing (its lines travel inside the PNG).
 const imageCache = new Map<string, { url: string | null; drawing: boolean; mime: string } | null>();
-// Encoded thumbnails only, at most 4 MiB of data URL characters. Joplin keeps the originals.
-const coverCache = createCoverCache(4 * 1024 * 1024);
+// Encoded thumbnails only, at most 50 MiB of data URL characters. Joplin keeps the originals.
+const coverCache = createCoverCache(50 * 1024 * 1024);
 let platform = 'desktop';
 // The board note, kept in memory so the editor activation check can answer without a lookup.
 let boardId: string | null = null;
