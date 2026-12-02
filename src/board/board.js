@@ -1031,7 +1031,7 @@ function cardEl(c) {
       ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
       : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
     ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
+    ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url, draggable: 'false',
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
   ];
   if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
@@ -1468,7 +1468,7 @@ function setupDrag() {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
     const control = e.target.closest('button, a, input, select, textarea, audio');
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
