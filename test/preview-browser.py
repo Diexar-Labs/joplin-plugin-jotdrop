@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    bodies = {f"n{count}": "\n".join(f"- [ ] task {i + 1}" for i in range(count)) or "Plain text" for count in [0, 1, 5, 10, 11, 12, 100]}
+    bodies = {f"n{count}": "\n".join(f"- [ ] task {i + 1}" for i in range(count)) or "Plain text" for count in [0, 1, 5, 6, 10, 11, 12, 100]}
     bodies["checked"] = "\n".join(f"- [{'x' if i % 2 else ' '}] chk {i + 1}" for i in range(15))
     bodies["mixed"] = "Some tips first.\n\n- [ ] MA\n- [x] MB"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
@@ -20,12 +20,14 @@ def main():
     # Attached files other than photos and sounds: up to three chips with name and size, then "+ N files".
     bodies["files"] = "Quote for the roof"
     bodies["onefile"] = ""
+    bodies["wrapped"] = "A paragraph that wraps on the card. " * 40
     # A Markdown table is a small real table: 3 columns, the header and 3 rows, the rest in words; never a checklist.
     bodies["table"] = "Prices\n\n| Item | Price | Shop | Day | Note |\n|:--|--:|:-:|---|---|\n| **Tea** | 3 | [Bar](https://x.example) | Mon | a |\n| Milk \\| oat | 2 |\n| Jam | 4 | Shop | Tue | b |\n| Rice | 1 | Shop | Wed | c |\n\n- [ ] pay"
     pdf = {"id": "f" * 32, "name": "Offer for the new roof with a very long file name.pdf", "kind": "pdf", "size": 2 * 1048576 + 5}
     files = {"files": [pdf, {"id": "1" * 32, "name": "budget.xlsx", "kind": "file", "size": 3000}, {"id": "2" * 32, "name": "walk.mp4", "kind": "video", "size": 0},
                        {"id": "3" * 32, "name": "a.zip", "kind": "file", "size": 1}, {"id": "4" * 32, "name": "b.txt", "kind": "file", "size": 1}],
-             "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}]}
+             "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}],
+             "n5": [pdf], "n6": [pdf], "wrapped": [pdf]}
     cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f"} for i, key in enumerate(bodies)]
     bridge = """
       window.data = DATA; window.bodies = BODIES; window.messages = [];
@@ -80,7 +82,7 @@ def main():
             return {k: preview.get_attribute(f"data-{k}") for k in ["mode", "visible-tasks", "hidden-tasks", "checked-tasks"]}
 
         # Like Keep: up to 10 open tasks at once, no More/Less, the rest behind "Open note - N more tasks".
-        for count in [1, 5, 10, 11, 12, 100]:
+        for count in [1, 5, 6, 10, 11, 12, 100]:
             card = page.locator(f'[data-id="n{count}"]')
             assert state(card) == {"mode": "checklist", "visible-tasks": str(min(10, count)), "hidden-tasks": str(max(0, count - 10)), "checked-tasks": "0"}, (count, state(card))
             assert card.locator('[data-preview-action="toggle"]').count() == 0
@@ -181,6 +183,23 @@ def main():
                 assert all(bottom <= 1 for bottom in sizes["rows"]), sizes
             if width == 390:
                 page.screenshot(path=str(shots / "joplin-mobile.png"), full_page=True)
+        page.set_viewport_size({"width": 1200, "height": 1000})
+        page.locator("html").evaluate("el=>{el.style.fontSize='15px';dispatchEvent(new Event('resize'))}")
+        page.evaluate("""() => {
+          data.showCardDetails = false;
+          data.cards.find(card => card.id === 'n5').tags = ['ordinary', 'Paper drawer'];
+          bodies.onefile = 'https://example.com';
+          data.cards.find(card => card.id === 'onefile').updated++;
+          window.changed();
+        }""")
+        page.wait_for_function("() => document.querySelector('[data-id=n6] .jd-files')?.hidden")
+        assert page.locator('[data-id="n5"] .file-chip').is_visible()
+        assert not page.locator('[data-id="n6"] .file-chip').is_visible()
+        assert not page.locator('[data-id="wrapped"] .file-chip').is_visible()
+        assert page.locator('[data-id="onefile"] .file-chip').is_visible()
+        assert not page.locator('[data-id="n5"] .jd-tagchip:not(.jd-drawerchip)').count()
+        assert not page.locator('[data-id="onefile"] .link-chip').count()
+        assert page.locator('[data-id="n5"] .jd-drawerchip').is_visible()
         assert not errors, errors
         print("Joplin synthetic board (Keep model): 0/1/5/10/11/12/100, source line 10 then folded, checked folded, mixed with boxes, levels, move checked, tag line, article, file chips, table, resize and large text PASS")
         browser.close()

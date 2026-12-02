@@ -976,6 +976,29 @@ async function loadMore() {
   loadMore();
 }
 
+const MAX_FILE_CHIP_PREVIEW_LINES = 5;
+// Source rows can wrap, so use the lines actually shown on this card at its current width.
+function previewBodyLines(preview) {
+  const textLines = (node) => {
+    const style = getComputedStyle(node);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.45;
+    return Math.max(1, Math.round(node.getBoundingClientRect().height / lineHeight));
+  };
+  let lines = 0;
+  for (const row of preview.children) {
+    if (row.classList.contains('jd-card-table')) {
+      lines += row.querySelectorAll('tr').length;
+      const more = row.querySelector('.jd-table-more');
+      if (more) lines += textLines(more);
+    } else {
+      const text = row.querySelector('[data-preview-task-text]') || row;
+      lines += textLines(text);
+    }
+    if (lines > MAX_FILE_CHIP_PREVIEW_LINES) break;
+  }
+  return lines;
+}
+
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
   const lines = previewLines(shownNote.body, c.title, Infinity, Infinity);
@@ -998,8 +1021,10 @@ function cardEl(c) {
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
   if (shownNote.audio) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
+  let preview;
+  let filesEl;
   if (lines.length) {
-    const preview = h('div', { class: 'note-preview' });
+    preview = h('div', { class: 'note-preview' });
     card.append(preview);
     // Only tasks: a checklist card. Tasks and other text: a mixed card, its tasks with real boxes too, in the note's
     // own order (JotDrop design kaarten-en-lijsten, part 5).
@@ -1013,10 +1038,15 @@ function cardEl(c) {
         : task(c, line),
       height: () => window.innerHeight,
       openLabel: t.openNote, checkedLabel: t.checkedItems, open: () => openCard(c.id),
+      changed: () => { if (filesEl) filesEl.hidden = !state.showCardDetails && previewBodyLines(preview) > MAX_FILE_CHIP_PREVIEW_LINES; },
     }));
   }
   const files = shownNote.files || [];
-  if (state.showCardDetails && files.length) card.append(fileChips(c, files));
+  if (files.length) {
+    filesEl = fileChips(c, files);
+    filesEl.hidden = !state.showCardDetails && Boolean(preview);
+    card.append(filesEl);
+  }
   if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);

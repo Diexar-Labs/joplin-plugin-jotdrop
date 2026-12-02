@@ -130,6 +130,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .link-chip svg { width: 13px; height: 13px; fill: currentColor; flex: none; }
 .link-chip:hover { outline: 1px solid var(--accent); }
 .jd-files { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 9px; }
+.jd-files[hidden] { display: none; }
 .file-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 9px; border: 0; border-radius: 999px; font: inherit; font-size: .75rem; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; cursor: pointer; }
 .file-chip svg { width: 13px; height: 13px; fill: currentColor; flex: none; opacity: .8; }
 .file-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
