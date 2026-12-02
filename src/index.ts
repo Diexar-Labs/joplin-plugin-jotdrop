@@ -576,7 +576,7 @@ joplin.plugins.register({
 			...(platform === 'mobile' ? {
 				showMobilePanel: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show the JotDrop plugin panel', description: 'Shows the board launcher behind the puzzle button on mobile. Restart Joplin after changing this setting.' },
 			} : {}),
-			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides link, tag and file chips on note cards.' },
+			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, ordinary tag and file chips. Paper drawer chips stay visible.' },
 			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
 			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
 			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },

@@ -1024,19 +1024,17 @@ function cardEl(c) {
   // A word, not only an icon or a colour (colour-blind safe), like the website's mark.
   if (c.listLink) card.append(h('p', { class: 'card-reminder card-listlink', text: `🔗 ${t.liveBadge}` }));
   // At most four #tags on a card, then "+N", like the website and the Obsidian plugin: many tags made the cards long (forum 51337, 20 Nov). The paper drawer chip always stays.
-  if (state.showCardDetails) {
-    const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
-    const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
-    const chips = [
-      ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
-        ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
-        : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
-      ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-      ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-        onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
-    ];
-    if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
-  }
+  const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
+  const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
+  const chips = [
+    ...c.tags.filter((tag) => isPaperDrawer(tag) || (state.showCardDetails && plainTags.indexOf(tag) < MAX_TAG_CHIPS)).map((tag) => (isPaperDrawer(tag)
+      ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
+      : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
+    ...(state.showCardDetails && hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
+    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))) : []),
+  ];
+  if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
   card.append(
     h('button', { type: 'button', class: 'card-pin', 'aria-pressed': String(c.pinned), title: c.pinned ? t.unpin : t.pin, 'aria-label': c.pinned ? t.unpin : t.pin,
       onclick: (e) => { e.stopPropagation(); undoable(c, 'setPinned', 'pinned', c.pinned ? t.unpinnedNote : t.pinnedNote); } }, icon(PIN, c.pinned)),
