@@ -110,7 +110,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-table-more { margin: 2px 0 0; color: var(--muted); font-size: .85em; }
 .jd-task { display: flex; align-items: flex-start; gap: 4px; }
 .jd-task > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.compact-preview-controls { box-sizing: border-box; width: 100%; margin: 0; padding-top: 6px; text-align: center; font-size: .85rem; line-height: 1.45; color: var(--muted); }
+.compact-preview-controls { box-sizing: border-box; width: 100%; margin: 0; padding-top: 6px; text-align: right; font-size: .85rem; line-height: 1.45; color: var(--muted); }
 .compact-preview-controls[hidden] { display: none; }
 .jd-check { flex: none; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; font-size: 1.15rem; line-height: 1; cursor: pointer; }
 .jd-task.is-done span { text-decoration: line-through; color: var(--muted); }
