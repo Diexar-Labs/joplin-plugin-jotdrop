@@ -181,14 +181,19 @@ def main():
         # --- A Joplin to-do keeps its box; a note that only got a reminder stays plain.
         todo = page.locator(".note-card", has_text="Note 5")
         box_el = todo.locator(".jd-todo-head .jd-check")
-        assert box_el.inner_text() == "☐" and box_el.get_attribute("aria-checked") == "false"
+        assert box_el.get_attribute("aria-checked") == "false"
+        assert box_el.locator('svg[aria-hidden="true"] rect[stroke="currentColor"]').count() == 1
+        assert box_el.locator("svg path").count() == 0
         box_el.tap()
         page.wait_for_function("window.messages.some((m) => m.type === 'toggleTodo')")
         sent = page.evaluate("window.messages.find((m) => m.type === 'toggleTodo')")
         assert sent["id"] == "n5" and sent["done"] is True, sent
         done = page.locator(".note-card", has_text="Note 6")
         assert done.locator(".jd-todo-head").evaluate("el => el.classList.contains('is-done')")
-        assert done.locator(".jd-check").inner_text() == "☑" and done.locator(".jd-check").get_attribute("aria-checked") == "true"
+        done_box = done.locator(".jd-todo-head .jd-check")
+        assert done_box.get_attribute("aria-checked") == "true"
+        assert done_box.locator('svg[aria-hidden="true"] rect[stroke="currentColor"]').count() == 1
+        assert done_box.locator('svg path[stroke="currentColor"]').count() == 1
         assert done.locator("h3").evaluate("el => getComputedStyle(el).textDecorationLine") == "line-through"
         assert page.locator(".note-card", has_text="Note 7").locator(".jd-todo-head").count() == 0, "a reminder-only note is no to-do card"
         assert "open" not in [m["type"] for m in page.evaluate("window.messages")], "the box must not open the note"

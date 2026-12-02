@@ -114,7 +114,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .compact-preview-controls[hidden] { display: none; }
 .compact-preview-controls button { min-height: 32px; border: 0; border-radius: 6px; padding: 4px 6px; background: transparent; cursor: pointer; font-size: .85rem; }
 .compact-preview-controls button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-.jd-check { flex: none; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.jd-check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.jd-check svg { display: block; width: 16px; height: 16px; }
 .jd-task.is-done span { text-decoration: line-through; color: var(--muted); }
 /* Lists in levels on the cards (JotDrop design kaarten-en-lijsten, part 7): 3 levels. */
 .note-preview .jd-level-1 { margin-left: 1.25em; }

@@ -13,6 +13,7 @@ def main():
     bodies = {f"n{count}": "\n".join(f"- [ ] task {i + 1}" for i in range(count)) or "Plain text" for count in [0, 1, 5, 10, 11, 12, 100]}
     bodies["checked"] = "\n".join(f"- [{'x' if i % 2 else ' '}] chk {i + 1}" for i in range(15))
     bodies["mixed"] = "Some tips first.\n\n- [ ] MA\n- [x] MB"
+    bodies["todo"] = "To-do body"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
     bodies["article"] = "Long article sentence. " * 300 + "\n- [ ] A\n- [x] B\n- [ ] C"
     bodies["levels"] = "Intro\n- [ ] top\n\t- [ ] sub\n\t\t- [ ] deep\n\t\t\t- [ ] deeper\n- bullet"
@@ -26,7 +27,7 @@ def main():
     files = {"files": [pdf, {"id": "1" * 32, "name": "budget.xlsx", "kind": "file", "size": 3000}, {"id": "2" * 32, "name": "walk.mp4", "kind": "video", "size": 0},
                        {"id": "3" * 32, "name": "a.zip", "kind": "file", "size": 1}, {"id": "4" * 32, "name": "b.txt", "kind": "file", "size": 1}],
              "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}]}
-    cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f"} for i, key in enumerate(bodies)]
+    cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f", "isTodo": key == "todo", "done": False} for i, key in enumerate(bodies)]
     bridge = """
       window.data = DATA; window.bodies = BODIES; window.messages = [];
       const preview = id => ({id, body:bodies[id], updated:data.cards.find(c=>c.id===id).updated, files:FILES[id]||[]});
@@ -86,6 +87,25 @@ def main():
             assert card.locator('[data-preview-action="toggle"]').count() == 0
             assert card.locator('[data-preview-action="open"]').count() == (1 if count > 10 else 0)
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
+        unchecked = page.locator('[data-id="n1"]').get_by_role("checkbox", name="task 1")
+        assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
+        assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1.5'
+        assert unchecked.locator('svg rect').get_attribute('rx') is None
+        assert unchecked.locator('svg rect').get_attribute('shape-rendering') is None
+        assert unchecked.locator('svg rect').get_attribute('x') == '3.75'
+        assert unchecked.locator('svg rect').get_attribute('y') == '3.75'
+        assert unchecked.locator('svg rect').get_attribute('width') == '16.5'
+        assert unchecked.locator('svg rect').get_attribute('height') == '16.5'
+        assert unchecked.locator('svg rect').get_attribute('stroke') == 'currentColor'
+        for theme in ('light', 'dark'):
+            page.locator(':root').evaluate("(el, theme) => el.setAttribute('data-theme', theme)", theme)
+            colors = unchecked.evaluate("el => ({box: getComputedStyle(el).color, card: getComputedStyle(el.closest('.note-card')).color})")
+            assert colors['box'] == colors['card'], (theme, colors)
+        page.locator(':root').evaluate("el => el.setAttribute('data-theme', 'light')")
+        assert unchecked.locator('svg path').count() == 0 and unchecked.text_content() == ""
+        assert unchecked.evaluate("el => ({button: el.getBoundingClientRect().width, icon: el.querySelector('svg').getBoundingClientRect().width})") == {"button": 26, "icon": 16}
+        todo = page.locator('[data-id="todo"]').get_by_role("checkbox", name="Mark to-do as done")
+        assert todo.locator('svg rect').count() == 1 and todo.locator('svg path').count() == 0
         # Ticking task 10 changes line 10; after a moment it joins "+ 1 checked item" and task 11 moves up.
         card = page.locator('[data-id="n12"]')
         card.get_by_role("checkbox", name="task 10", exact=True).click()
@@ -102,7 +122,8 @@ def main():
         mixed = page.locator('[data-id="mixed"]')
         assert state(mixed) == {"mode": "mixed", "visible-tasks": "2", "hidden-tasks": "0", "checked-tasks": "0"}, state(mixed)
         assert mixed.get_by_role("checkbox").count() == 2 and mixed.get_by_role("checkbox", name="MB").get_attribute("aria-checked") == "true"
-        assert "☐" not in mixed.locator(".note-preview").text_content().replace(mixed.get_by_role("checkbox", name="MA").text_content(), "", 1)
+        assert mixed.get_by_role("checkbox", name="MB").locator('svg path').count() == 1
+        assert mixed.get_by_role("checkbox", name="MA").text_content() == ""
         # Levels: 3 on the card, deeper items stay on the third; a bullet shows as •.
         levels = page.locator('[data-id="levels"]')
         classes = levels.locator(".note-preview > *").evaluate_all("els=>els.map(el=>[...el.classList].filter(c=>c.startsWith('jd-level-')).join(''))")
@@ -112,12 +133,13 @@ def main():
         # the new order; the line the plugin reports is the one the stroke follows.
         page.evaluate("window.moveChecked = true")
         moving = page.locator('[data-id="moving"]')
-        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.replace(/[☐☑]/,'').trim())")
+        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.trim())")
         moving.get_by_role("checkbox", name="one", exact=True).click()
         page.wait_for_function("id => messages.some(m=>m.type==='toggleTask'&&m.id===id&&m.line===1&&m.checked)", arg="moving")
         page.wait_for_timeout(100)
         assert rows() == ["Before:", "one", "two", "done"], rows()
         assert "is-done" in moving.locator(".jd-task").first.get_attribute("class")
+        assert moving.locator(".jd-task").first.locator('svg path').count() == 1
         page.wait_for_timeout(600)
         assert rows() == ["Before:", "two", "one", "done"], rows()
         assert page.evaluate("bodies.moving") == "Before:\n- [ ] two\n- [x] one\n- [x] done"
