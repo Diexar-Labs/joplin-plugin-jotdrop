@@ -1222,9 +1222,10 @@ function queueCoverFallback(img, fallback) {
 
 function cover(image) {
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
-  if (location.protocol === 'about:' && !desktopBoard()) coverFilePolicy.failed(image.url);
+  const webBoard = location.protocol === 'about:' && !desktopBoard();
+  if (webBoard) coverFilePolicy.failed(image.url);
   img.addEventListener('load', () => {
-    if (img.dataset.fallback !== '1' || img.dataset.thumbnail || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(image.mime || '')) return;
+    if (!webBoard || img.dataset.fallback !== '1' || img.dataset.thumbnail || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(image.mime || '')) return;
     img.dataset.thumbnail = 'pending';
     const remember = () => {
       if (!img.isConnected || !img.naturalWidth || !img.naturalHeight) return;
@@ -1252,10 +1253,15 @@ function cover(image) {
     coverObserver?.unobserve(img.parentElement);
     coverFallbacks.delete(img.parentElement);
     try {
-      const result = await post({ type: 'coverData', id: image.id, mime: image.mime });
-      if (img.isConnected) {
-        if (result.thumbnail) img.dataset.thumbnail = 'cached';
-        img.src = result.url;
+      if (webBoard) {
+        const result = await post({ type: 'coverData', id: image.id, mime: image.mime });
+        if (img.isConnected) {
+          if (result.thumbnail) img.dataset.thumbnail = 'cached';
+          img.src = result.url;
+        }
+      } else {
+        const url = await post({ type: 'imageData', id: image.id, mime: image.mime });
+        if (img.isConnected) img.src = url;
       }
     } catch { img.remove(); }
   };
