@@ -10,9 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    bodies = {f"n{count}": "\n".join(f"- [ ] task {i + 1}" for i in range(count)) or "Plain text" for count in [0, 1, 5, 10, 11, 12, 100]}
+    bodies = {f"n{count}": "\n".join(f"- [ ] task {i + 1}" for i in range(count)) or "Plain text" for count in [0, 1, 5, 6, 10, 11, 12, 100]}
     bodies["checked"] = "\n".join(f"- [{'x' if i % 2 else ' '}] chk {i + 1}" for i in range(15))
     bodies["mixed"] = "Some tips first.\n\n- [ ] MA\n- [x] MB"
+    bodies["todo"] = "To-do body"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
     bodies["article"] = "Long article sentence. " * 300 + "\n- [ ] A\n- [x] B\n- [ ] C"
     bodies["levels"] = "Intro\n- [ ] top\n\t- [ ] sub\n\t\t- [ ] deep\n\t\t\t- [ ] deeper\n- bullet"
@@ -20,13 +21,15 @@ def main():
     # Attached files other than photos and sounds: up to three chips with name and size, then "+ N files".
     bodies["files"] = "Quote for the roof"
     bodies["onefile"] = ""
+    bodies["wrapped"] = "A paragraph that wraps on the card. " * 40
     # A Markdown table is a small real table: 3 columns, the header and 3 rows, the rest in words; never a checklist.
     bodies["table"] = "Prices\n\n| Item | Price | Shop | Day | Note |\n|:--|--:|:-:|---|---|\n| **Tea** | 3 | [Bar](https://x.example) | Mon | a |\n| Milk \\| oat | 2 |\n| Jam | 4 | Shop | Tue | b |\n| Rice | 1 | Shop | Wed | c |\n\n- [ ] pay"
     pdf = {"id": "f" * 32, "name": "Offer for the new roof with a very long file name.pdf", "kind": "pdf", "size": 2 * 1048576 + 5}
     files = {"files": [pdf, {"id": "1" * 32, "name": "budget.xlsx", "kind": "file", "size": 3000}, {"id": "2" * 32, "name": "walk.mp4", "kind": "video", "size": 0},
                        {"id": "3" * 32, "name": "a.zip", "kind": "file", "size": 1}, {"id": "4" * 32, "name": "b.txt", "kind": "file", "size": 1}],
-             "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}]}
-    cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f"} for i, key in enumerate(bodies)]
+             "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}],
+             "n5": [pdf], "n6": [pdf], "wrapped": [pdf]}
+    cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f", "isTodo": key == "todo", "done": False} for i, key in enumerate(bodies)]
     bridge = """
       window.data = DATA; window.bodies = BODIES; window.messages = [];
       const preview = id => ({id, body:bodies[id], updated:data.cards.find(c=>c.id===id).updated, files:FILES[id]||[]});
@@ -80,12 +83,31 @@ def main():
             return {k: preview.get_attribute(f"data-{k}") for k in ["mode", "visible-tasks", "hidden-tasks", "checked-tasks"]}
 
         # Like Keep: up to 10 open tasks at once, no More/Less, the rest behind "Open note - N more tasks".
-        for count in [1, 5, 10, 11, 12, 100]:
+        for count in [1, 5, 6, 10, 11, 12, 100]:
             card = page.locator(f'[data-id="n{count}"]')
             assert state(card) == {"mode": "checklist", "visible-tasks": str(min(10, count)), "hidden-tasks": str(max(0, count - 10)), "checked-tasks": "0"}, (count, state(card))
             assert card.locator('[data-preview-action="toggle"]').count() == 0
             assert card.locator('[data-preview-action="open"]').count() == (1 if count > 10 else 0)
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
+        unchecked = page.locator('[data-id="n1"]').get_by_role("checkbox", name="task 1")
+        assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
+        assert unchecked.locator('svg rect').get_attribute('stroke-width') == '1.5'
+        assert unchecked.locator('svg rect').get_attribute('rx') is None
+        assert unchecked.locator('svg rect').get_attribute('shape-rendering') is None
+        assert unchecked.locator('svg rect').get_attribute('x') == '3.75'
+        assert unchecked.locator('svg rect').get_attribute('y') == '3.75'
+        assert unchecked.locator('svg rect').get_attribute('width') == '16.5'
+        assert unchecked.locator('svg rect').get_attribute('height') == '16.5'
+        assert unchecked.locator('svg rect').get_attribute('stroke') == 'currentColor'
+        for theme in ('light', 'dark'):
+            page.locator(':root').evaluate("(el, theme) => el.setAttribute('data-theme', theme)", theme)
+            colors = unchecked.evaluate("el => ({box: getComputedStyle(el).color, card: getComputedStyle(el.closest('.note-card')).color})")
+            assert colors['box'] == colors['card'], (theme, colors)
+        page.locator(':root').evaluate("el => el.setAttribute('data-theme', 'light')")
+        assert unchecked.locator('svg path').count() == 0 and unchecked.text_content() == ""
+        assert unchecked.evaluate("el => ({button: el.getBoundingClientRect().width, icon: el.querySelector('svg').getBoundingClientRect().width})") == {"button": 26, "icon": 16}
+        todo = page.locator('[data-id="todo"]').get_by_role("checkbox", name="Mark to-do as done")
+        assert todo.locator('svg rect').count() == 1 and todo.locator('svg path').count() == 0
         # Ticking task 10 changes line 10; after a moment it joins "+ 1 checked item" and task 11 moves up.
         card = page.locator('[data-id="n12"]')
         card.get_by_role("checkbox", name="task 10", exact=True).click()
@@ -102,7 +124,8 @@ def main():
         mixed = page.locator('[data-id="mixed"]')
         assert state(mixed) == {"mode": "mixed", "visible-tasks": "2", "hidden-tasks": "0", "checked-tasks": "0"}, state(mixed)
         assert mixed.get_by_role("checkbox").count() == 2 and mixed.get_by_role("checkbox", name="MB").get_attribute("aria-checked") == "true"
-        assert "☐" not in mixed.locator(".note-preview").text_content().replace(mixed.get_by_role("checkbox", name="MA").text_content(), "", 1)
+        assert mixed.get_by_role("checkbox", name="MB").locator('svg path').count() == 1
+        assert mixed.get_by_role("checkbox", name="MA").text_content() == ""
         # Levels: 3 on the card, deeper items stay on the third; a bullet shows as •.
         levels = page.locator('[data-id="levels"]')
         classes = levels.locator(".note-preview > *").evaluate_all("els=>els.map(el=>[...el.classList].filter(c=>c.startsWith('jd-level-')).join(''))")
@@ -112,12 +135,13 @@ def main():
         # the new order; the line the plugin reports is the one the stroke follows.
         page.evaluate("window.moveChecked = true")
         moving = page.locator('[data-id="moving"]')
-        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.replace(/[☐☑]/,'').trim())")
+        rows = lambda: moving.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent.trim())")
         moving.get_by_role("checkbox", name="one", exact=True).click()
         page.wait_for_function("id => messages.some(m=>m.type==='toggleTask'&&m.id===id&&m.line===1&&m.checked)", arg="moving")
         page.wait_for_timeout(100)
         assert rows() == ["Before:", "one", "two", "done"], rows()
         assert "is-done" in moving.locator(".jd-task").first.get_attribute("class")
+        assert moving.locator(".jd-task").first.locator('svg path').count() == 1
         page.wait_for_timeout(600)
         assert rows() == ["Before:", "two", "one", "done"], rows()
         assert page.evaluate("bodies.moving") == "Before:\n- [ ] two\n- [x] one\n- [x] done"
@@ -181,6 +205,105 @@ def main():
                 assert all(bottom <= 1 for bottom in sizes["rows"]), sizes
             if width == 390:
                 page.screenshot(path=str(shots / "joplin-mobile.png"), full_page=True)
+        page.set_viewport_size({"width": 1200, "height": 1000})
+        page.locator("html").evaluate("el=>{el.style.fontSize='15px';dispatchEvent(new Event('resize'))}")
+        page.evaluate("""() => {
+          data.showCardDetails = false;
+          data.cards.find(card => card.id === 'n5').tags = ['ordinary', 'Paper drawer'];
+          bodies.onefile = 'https://example.com';
+          data.cards.find(card => card.id === 'onefile').updated++;
+          window.changed();
+        }""")
+        page.wait_for_function("() => document.querySelector('[data-id=n6] .jd-files')?.hidden")
+        assert page.locator('[data-id="n5"] .file-chip').is_visible()
+        assert not page.locator('[data-id="n6"] .file-chip').is_visible()
+        assert not page.locator('[data-id="wrapped"] .file-chip').is_visible()
+        assert page.locator('[data-id="onefile"] .file-chip').is_visible()
+        assert not page.locator('[data-id="n5"] .jd-tagchip:not(.jd-drawerchip)').count()
+        assert not page.locator('[data-id="onefile"] .link-chip').count()
+        assert page.locator('[data-id="n5"] .jd-drawerchip').is_visible()
+
+        # When the last visible task folds into the checked summary, the card becomes shorter.
+        # The viewport stays put on both the document scroller and the desktop board scroller.
+        for platform in ("mobile", "desktop"):
+            folded = browser.new_page(viewport={"width": 390, "height": 400})
+            folded.on("pageerror", lambda error: errors.append(str(error)))
+            folded.route("http://jotdrop.test/**", serve)
+            folded.add_init_script(bridge.replace('"platform": "desktop"', f'"platform": "{platform}"') + """
+              window.data.cards = data.cards.filter(c => c.id === 'n10');
+              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 7}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
+              const post = webviewApi.postMessage;
+              webviewApi.postMessage = async message => {
+                const result = await post(message);
+                if (message.type === 'toggleTask') setTimeout(changed, 10);
+                return result;
+              };
+            """)
+            folded.goto("http://jotdrop.test/", wait_until="networkidle")
+            card = folded.locator('[data-id="n10"]')
+            card.locator('.jd-task').first.wait_for()
+            before_height = card.evaluate("el => el.getBoundingClientRect().height")
+            before_y = folded.evaluate("""platform => {
+              const scroller = platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement;
+              scroller.scrollTop = scroller.scrollHeight;
+              return scroller.scrollTop;
+            }""", platform)
+            assert before_y > 40, (platform, before_y)
+            folded.get_by_role("checkbox", name="task 1", exact=True).evaluate("el => el.click()")
+            folded.wait_for_function("document.querySelector('[data-id=\"n10\"] .note-preview')?.dataset.checkedTasks === '2'")
+            after_height = card.evaluate("el => el.getBoundingClientRect().height")
+            after_y = folded.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert after_height < before_height - 10, (platform, before_height, after_height)
+            assert abs(after_y - before_y) < 2, (platform, before_y, after_y)
+            folded.close()
+
+        # A long card can keep exactly the same height as the next hidden task fills the row.
+        # Simulate WebView losing its scroll position when that card is replaced after a tick.
+        for platform in ("mobile", "desktop"):
+            tall = browser.new_page(viewport={"width": 390, "height": 400})
+            tall.on("pageerror", lambda error: errors.append(str(error)))
+            tall.route("http://jotdrop.test/**", serve)
+            tall.add_init_script(bridge.replace('"platform": "desktop"', f'"platform": "{platform}"') + """
+              window.data.cards = data.cards.filter(c => c.id === 'n10');
+              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 21}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
+              window.moveChecked = true;
+              const post = webviewApi.postMessage;
+              webviewApi.postMessage = async message => {
+                const result = await post(message);
+                if (message.type === 'toggleTask') {
+                  setTimeout(() => { (data.platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop = 0; }, 5);
+                  setTimeout(changed, 10);
+                }
+                return result;
+              };
+              const replaceWith = Element.prototype.replaceWith;
+              Element.prototype.replaceWith = function (...nodes) {
+                const checklist = this.matches('.note-card[data-id="n10"]');
+                const result = replaceWith.apply(this, nodes);
+                if (checklist) (data.platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop = 0;
+                return result;
+              };
+            """)
+            tall.goto("http://jotdrop.test/", wait_until="networkidle")
+            card = tall.locator('[data-id="n10"]')
+            card.locator('.jd-task').first.wait_for()
+            before_height = card.evaluate("el => el.getBoundingClientRect().height")
+            before_y = tall.evaluate("""platform => {
+              const scroller = platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement;
+              scroller.scrollTop = scroller.scrollHeight;
+              return scroller.scrollTop;
+            }""", platform)
+            assert before_y > 40, (platform, before_y)
+            card.locator('.jd-check').evaluate_all("els => els.find(el => el.getBoundingClientRect().top > 20 && el.getBoundingClientRect().bottom < innerHeight - 20).click()")
+            tall.wait_for_timeout(100)
+            during_y = tall.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert abs(during_y - before_y) < 2, (platform, before_y, during_y)
+            tall.wait_for_function("document.querySelector('[data-id=\"n10\"] .note-preview')?.dataset.checkedTasks === '2'")
+            after_height = card.evaluate("el => el.getBoundingClientRect().height")
+            after_y = tall.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert abs(after_height - before_height) < 2, (platform, before_height, after_height)
+            assert abs(after_y - before_y) < 2, (platform, before_y, after_y)
+            tall.close()
         assert not errors, errors
         print("Joplin synthetic board (Keep model): 0/1/5/10/11/12/100, source line 10 then folded, checked folded, mixed with boxes, levels, move checked, tag line, article, file chips, table, resize and large text PASS")
         browser.close()

@@ -115,6 +115,8 @@ let openMenu = null;
 let reloadTimer = 0;
 let columnsShown = 0;
 let lastData = '';
+let taskHeightHold = null;
+let taskScrollHold = null;
 let renderToken = 0;
 let appliedOpenRevision = null;
 let rememberTimer = 0;
@@ -144,10 +146,79 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
+
+function restoreBoardScroll(scroller, y, hold = null) {
+  if (!hold || taskScrollHold === hold) scroller.scrollTop = y;
+}
+
+function holdTaskScroll(id) {
+  releaseTaskScroll();
+  const scroller = boardScroller();
+  const hold = { id, y: scroller.scrollTop, timer: 0, poll: 0, maxTimer: 0 };
+  taskScrollHold = hold;
+  // WebView may adjust scroll after a focused row moves or the card is replaced.
+  // Keep the tap position until the update settles; a new user gesture ends the hold.
+  const keep = () => {
+    if (taskScrollHold !== hold) return;
+    if (scroller.scrollTop !== hold.y) scroller.scrollTop = hold.y;
+    hold.poll = setTimeout(keep, 16);
+  };
+  hold.poll = setTimeout(keep, 16);
+  hold.maxTimer = setTimeout(() => { if (taskScrollHold === hold) releaseTaskScroll(); }, 10000);
+  return hold;
+}
+
+function settleTaskScroll(hold) {
+  if (taskScrollHold !== hold) return;
+  if (hold.timer) clearTimeout(hold.timer);
+  hold.timer = setTimeout(() => { if (taskScrollHold === hold) releaseTaskScroll(); }, 700);
+}
+
+function releaseTaskScroll() {
+  if (taskScrollHold?.timer) clearTimeout(taskScrollHold.timer);
+  if (taskScrollHold?.poll) clearTimeout(taskScrollHold.poll);
+  if (taskScrollHold?.maxTimer) clearTimeout(taskScrollHold.maxTimer);
+  taskScrollHold = null;
+}
+
+function holdTaskCardHeight(id) {
+  const scroller = boardScroller();
+  const y = scroller.scrollTop;
+  // The last column's bottom margin sits outside the grid's measured height. Include it
+  // so a folded checklist row cannot reduce the page's scroll range while this card is visible.
+  const last = els.grid.lastElementChild;
+  const margin = last ? parseFloat(getComputedStyle(last).marginBottom) || 0 : 0;
+  const grid = els.grid.getBoundingClientRect();
+  const height = last ? last.getBoundingClientRect().bottom - grid.top + margin : grid.height;
+  els.grid.style.minHeight = `${Math.max(height, parseFloat(els.grid.style.minHeight) || 0)}px`;
+  if (!taskHeightHold) taskHeightHold = new Set();
+  taskHeightHold.add(id);
+  scroller.scrollTop = y;
+}
+
+function releaseTaskHeightHold() {
+  if (!taskHeightHold) return;
+  taskHeightHold = null;
+  els.grid.style.minHeight = '';
+}
+
+function releaseTaskHeightIfOffscreen() {
+  if (!taskHeightHold) return;
+  const scroller = boardScroller();
+  const top = desktopBoard() ? scroller.getBoundingClientRect().top : 0;
+  const bottom = boardViewportBottom();
+  for (const id of taskHeightHold) {
+    const card = els.grid.querySelector(`[data-id="${id}"]`);
+    if (!card) continue;
+    const rect = card.getBoundingClientRect();
+    if (rect.bottom > top && rect.top < bottom) return;
+  }
+  releaseTaskHeightHold();
+}
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -171,6 +242,21 @@ function icon(path, filled = true) {
   p.setAttribute('d', path);
   if (!filled) { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.6'); }
   svg.append(p);
+  return svg;
+}
+function checkboxIcon(checked) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const box = document.createElementNS(ns, 'rect');
+  for (const [key, value] of Object.entries({ x: '3.75', y: '3.75', width: '16.5', height: '16.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5' })) box.setAttribute(key, value);
+  svg.append(box);
+  if (checked) {
+    const tick = document.createElementNS(ns, 'path');
+    for (const [key, value] of Object.entries({ d: 'M7 12.5l3.5 3.5L17 8.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) tick.setAttribute(key, value);
+    svg.append(tick);
+  }
   return svg;
 }
 const PIN = 'M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z';
@@ -305,10 +391,10 @@ async function load() {
   state.cloud = data.cloud;
   renderCloudButton(data.cloud);
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
 }
@@ -347,11 +433,15 @@ function replaceCard(card) {
   // A tick or a colour keeps the card in its place (Eric, 26 Oct: cards stay put).
   const old = els.grid.querySelector(`[data-id="${card.id}"]`);
   if (old) {
+    const scroller = boardScroller();
+    const hold = taskScrollHold?.id === card.id ? taskScrollHold : null;
+    const y = hold ? hold.y : scroller.scrollTop;
     cardPreviews.get(card.id)?.destroy();
     const replacement = cardEl(card);
     old.replaceWith(replacement);
     refreshDraggedCard();
     cardPreviews.get(card.id)?.fit();
+    restoreBoardScroll(scroller, y, hold);
   }
 }
 
@@ -458,7 +548,12 @@ function buildShell() {
   const toTop = h('button', { type: 'button', class: 'jd-totop', title: t.toTop, 'aria-label': t.toTop,
     onclick: () => scroller.scrollTo({ top: 0 }) }, '↑');
   const showToTop = () => toTop.classList.toggle('is-shown', scroller.scrollTop > scroller.clientHeight);
-  (desktopBoard() ? scroller : window).addEventListener('scroll', () => { showToTop(); scheduleRemember(); }, { passive: true });
+  (desktopBoard() ? scroller : window).addEventListener('scroll', () => {
+    if (taskScrollHold && scroller.scrollTop !== taskScrollHold.y) scroller.scrollTop = taskScrollHold.y;
+    showToTop(); releaseTaskHeightIfOffscreen(); scheduleRemember();
+  }, { passive: true });
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) window.addEventListener(type, releaseTaskScroll, { capture: true, passive: true });
+  window.addEventListener('click', (e) => { if (!e.target.closest?.('.jd-task .jd-check')) releaseTaskScroll(); }, true);
   window.addEventListener('blur', flushRemember);
   window.addEventListener('pagehide', flushRemember);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushRemember(); });
@@ -857,6 +952,7 @@ function columnCount() {
 // Only the cards near the screen exist: more are fetched and added while scrolling. A re-render keeps as many as
 // were showing, so the page does not jump; `fromTop` is for a new filter or search.
 async function renderGrid(fromTop) {
+  if (fromTop) { releaseTaskHeightHold(); releaseTaskScroll(); }
   const token = ++renderToken;
   const deferWhilePressing = () => {
     setTimeout(() => { if (token === renderToken) renderGrid(fromTop); }, 100);
@@ -883,7 +979,8 @@ async function renderGrid(fromTop) {
   // Preview loading can finish after a new press has begun; keep its touch target attached.
   if (pendingDrag || drag) return deferWhilePressing();
   const scroller = boardScroller();
-  const y = scroller.scrollTop;
+  const hold = taskScrollHold;
+  const y = hold ? hold.y : scroller.scrollTop;
   columnsShown = columnCount();
   const box = () => {
     const el = h('div', { class: 'jd-cols' });
@@ -909,7 +1006,9 @@ async function renderGrid(fromTop) {
   shown = 0;
   place(count);
   refreshDraggedCard();
-  scroller.scrollTop = restore ? restore.y : (fromTop ? 0 : y);
+  if (restore) restoreBoardScroll(scroller, restore.y);
+  else if (fromTop) scroller.scrollTop = 0;
+  else restoreBoardScroll(scroller, y, hold);
   // Photos load after this, so the opened card itself is put back where it was and held there; a board built again keeps the hold.
   if (restore && restore.id) holdCard(restore.id, restore.top);
   else if (fromTop) releaseCard();
@@ -979,6 +1078,29 @@ async function loadMore() {
   loadMore();
 }
 
+const MAX_FILE_CHIP_PREVIEW_LINES = 5;
+// Source rows can wrap, so use the lines actually shown on this card at its current width.
+function previewBodyLines(preview) {
+  const textLines = (node) => {
+    const style = getComputedStyle(node);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.45;
+    return Math.max(1, Math.round(node.getBoundingClientRect().height / lineHeight));
+  };
+  let lines = 0;
+  for (const row of preview.children) {
+    if (row.classList.contains('jd-card-table')) {
+      lines += row.querySelectorAll('tr').length;
+      const more = row.querySelector('.jd-table-more');
+      if (more) lines += textLines(more);
+    } else {
+      const text = row.querySelector('[data-preview-task-text]') || row;
+      lines += textLines(text);
+    }
+    if (lines > MAX_FILE_CHIP_PREVIEW_LINES) break;
+  }
+  return lines;
+}
+
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
   const webBoard = location.protocol === 'about:' && !desktopBoard();
@@ -989,22 +1111,24 @@ function cardEl(c) {
   const urls = noteUrls(body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${shownNote.image ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
   if (shownNote.image) card.append(cover(shownNote.image));
-  // A to-do made in Joplin keeps its box in front of the title (forum 51337, 20 Nov); ☐/☑ are shapes, so it reads without colour.
+  // A to-do made in Joplin keeps its box in front of the title (forum 51337, 20 Nov).
   // A note that only got a reminder from this board (it turns into a to-do behind the scenes) stays a plain card.
   if (c.isTodo && !c.madeTodo && c.title) {
     card.append(h('div', { class: `jd-todo-head${c.done ? ' is-done' : ''}` },
       h('button', { type: 'button', class: 'jd-check', role: 'checkbox', 'aria-checked': String(c.done), 'aria-label': c.done ? t.todoUncheck : t.todoCheck,
-        text: c.done ? '☑' : '☐', onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }),
+        onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }, checkboxIcon(c.done)),
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
   if (shownNote.audio && !webBoard) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
+  let preview;
+  let filesEl;
   if (lines.length) {
-    const preview = h('div', { class: 'note-preview' });
+    preview = h('div', { class: 'note-preview' });
     card.append(preview);
     // Only tasks: a checklist card. Tasks and other text: a mixed card, its tasks with real boxes too, in the note's
     // own order (JotDrop design kaarten-en-lijsten, part 5).
@@ -1018,10 +1142,15 @@ function cardEl(c) {
         : task(c, line),
       height: () => window.innerHeight,
       openLabel: t.openNote, checkedLabel: t.checkedItems, open: () => openCard(c.id),
+      changed: () => { if (filesEl) filesEl.hidden = !state.showCardDetails && previewBodyLines(preview) > MAX_FILE_CHIP_PREVIEW_LINES; },
     }));
   }
   const files = (shownNote.files || []).filter((file) => webBoard || !file.audio);
-  if (files.length) card.append(fileChips(c, files));
+  if (files.length) {
+    filesEl = fileChips(c, files);
+    filesEl.hidden = !state.showCardDetails && Boolean(preview);
+    card.append(filesEl);
+  }
   if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);
@@ -1032,12 +1161,12 @@ function cardEl(c) {
   const plainTags = c.tags.filter((tag) => !isPaperDrawer(tag));
   const hiddenTags = plainTags.slice(MAX_TAG_CHIPS).map((tag) => `#${tag}`);
   const chips = [
-    ...c.tags.filter((tag) => isPaperDrawer(tag) || plainTags.indexOf(tag) < MAX_TAG_CHIPS).map((tag) => (isPaperDrawer(tag)
+    ...c.tags.filter((tag) => isPaperDrawer(tag) || (state.showCardDetails && plainTags.indexOf(tag) < MAX_TAG_CHIPS)).map((tag) => (isPaperDrawer(tag)
       ? h('span', { class: 'jd-tagchip jd-drawerchip' }, icon(TRAY), drawerShown(tag))
       : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
-    ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
-    ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
+    ...(state.showCardDetails && hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
+    ...(state.showCardDetails ? urls.map((url) => h('a', { class: 'link-chip', href: url, title: url, draggable: 'false',
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), h('span', { class: 'link-chip-label', text: urlHost(url) }))) : []),
   ];
   if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
   card.append(
@@ -1124,13 +1253,13 @@ function tiltFor(id) {
 }
 
 function task(c, line) {
-  // ☐/☑ are shapes, not colours, so the state is clear without colour vision.
+  // The same drawn box on every platform, with a tick for the checked state.
   const row = h('div', { class: `jd-task${line.checked ? ' is-done' : ''}${line.level ? ` jd-level-${line.level}` : ''}` },
     h('button', { type: 'button', class: 'jd-check', role: 'checkbox', 'aria-checked': String(line.checked), 'aria-label': line.text,
-      text: line.checked ? '☑' : '☐', onclick: (e) => {
+      onclick: (e) => {
         e.stopPropagation();
         tick(c, line, row);
-      } }),
+      } }, checkboxIcon(line.checked)),
     h('span', { text: line.text, 'data-preview-task-text': '' }));
   return row;
 }
@@ -1140,19 +1269,26 @@ function task(c, line) {
 // edit time, so another tap on it meanwhile is refused instead of hitting the wrong line.
 async function tick(c, line, row) {
   const at = performance.now();
+  const scrollHold = holdTaskScroll(c.id);
+  if (!line.checked) holdTaskCardHeight(c.id);
   justTicked = line.checked ? undefined : { id: c.id, line: line.line, at };
   try {
     const answer = await post({ type: 'toggleTask', id: c.id, line: line.line, checked: !line.checked, expectedUpdated: c.updated });
-    if (answer.line === line.line || line.checked) { replaceCard(answer.card); return; }
+    if (answer.line === line.line || line.checked) { replaceCard(answer.card); settleTaskScroll(scrollHold); return; }
     justTicked = { id: c.id, line: answer.line, at };
     row.classList.add('is-done');
     const box = row.querySelector('.jd-check');
-    box.textContent = '☑';
+    box.replaceChildren(checkboxIcon(true));
     box.setAttribute('aria-checked', 'true');
-    setTimeout(() => replaceCard(answer.card), Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
+    setTimeout(() => { replaceCard(answer.card); settleTaskScroll(scrollHold); }, Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
   } catch (error) {
+    if (!line.checked && taskHeightHold) {
+      taskHeightHold.delete(c.id);
+      if (!taskHeightHold.size) releaseTaskHeightHold();
+    }
     toast(String(error && error.message).includes('changed') ? t.changed : t.failed);
     await load();
+    settleTaskScroll(scrollHold);
   }
 }
 
@@ -1223,18 +1359,25 @@ function queueCoverFallback(img, fallback) {
 }
 
 function cover(image) {
+  const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
+  const frame = h('div', { class: 'card-cover-frame' }, img);
+  const remove = () => {
+    coverObserver?.unobserve(frame);
+    coverFallbacks.delete(frame);
+    frame.closest('.note-card')?.classList.remove('has-cover');
+    frame.remove();
+  };
   // Native Android loads its resource files directly in the board WebView.
   // Keep the original image/error path; only Joplin Web needs the byte bridge.
   if (document.documentElement.dataset.platform === 'mobile' && location.protocol === 'file:') {
-    const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
     img.addEventListener('error', async () => {
-      if (img.dataset.fallback) return img.remove();
+      if (img.dataset.fallback) return remove();
       img.dataset.fallback = '1';
-      try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+      try { img.src = await post({ type: 'imageData', id: image.id }); } catch { remove(); }
     });
-    return img;
+    img.src = image.url;
+    return frame;
   }
-  const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
   const webBoard = location.protocol === 'about:' && !desktopBoard();
   if (webBoard) coverFilePolicy.failed(image.url);
   img.addEventListener('load', () => {
@@ -1276,10 +1419,10 @@ function cover(image) {
         const url = await post({ type: 'imageData', id: image.id, mime: image.mime });
         if (img.isConnected) img.src = url;
       }
-    } catch { img.remove(); }
+    } catch { remove(); }
   };
   img.addEventListener('error', () => {
-    if (img.dataset.fallback) return img.remove();
+    if (img.dataset.fallback) return remove();
     coverFilePolicy.failed(img.src);
     fallback();
   });
@@ -1287,8 +1430,8 @@ function cover(image) {
     if (!img.isConnected) return;
     if (route === 'fallback') queueCoverFallback(img, fallback);
     else img.src = image.url;
-  }).catch(() => img.remove());
-  return img;
+  }).catch(() => remove());
+  return frame;
 }
 
 function colorButton(c) {
@@ -1569,7 +1712,7 @@ function setupDrag() {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
     const control = e.target.closest('button, a, input, select, textarea, audio');
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip'))) return;
+    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };

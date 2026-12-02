@@ -66,6 +66,8 @@ The first time, JotDrop creates a notebook called **JotDrop** with one note in i
 
 Under **JotDrop** settings, **Notebook when opening the board** and **Tag when opening the board** choose the starting filters. They default to **(All notes)** and **(No tag)**, and can be used together. Opening a card and going back keeps your current filters and search. A deleted notebook or tag falls back to the default. Restart Joplin to see newly created notebooks and tags in the setting lists.
 
+**Show URLs, tags and attachments at the bottom of cards** is on by default. Turn it off under **JotDrop** settings to hide link, tag and file chips on cards; the notes and their attachments stay available when opened.
+
 Requires Joplin 3.5 or newer. On iPhone and iPad, Joplin only allows the plugins it recommends itself, so JotDrop is not available there.
 
 ## Features

@@ -61,6 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .note-card { position: relative; isolation: isolate; padding: 14px 15px 10px; border-radius: 10px 10px 22px 10px; cursor: pointer; overflow-wrap: anywhere; }
 .card-paper { position: absolute; inset: 0; z-index: -1; border-radius: inherit; rotate: var(--tilt, 0deg); transition: translate .15s ease, filter .15s ease; }
+.note-card.has-cover .card-paper { transform-origin: center top; }
 /* The paper itself. The folded corner is cut off for real, so whatever lies under the card shows there: the page, the shadow,
    another card (#109, mrjo118: a corner painted in the page colour showed as a square edge on anything else). */
 .card-paper::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: inherit; background: var(--note); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); }
@@ -74,7 +75,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (hover: none) { .note-card { -webkit-touch-callout: none; user-select: none; } }
 /* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). */
 .note-card:is(:hover, :focus-visible) .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
+/* The cover frame follows the paper; the picture offsets that lift, so hover changes the crop rather than moving the image. */
+.note-card.has-cover:is(:hover, :focus-visible) .card-cover-frame { translate: -2px -2px; }
+.note-card.has-cover:is(:hover, :focus-visible) .card-cover { translate: 2px 2px; }
 .is-card-dragging .note-card .card-paper { translate: none; filter: none; }
+.is-card-dragging .note-card :is(.card-cover-frame, .card-cover) { translate: none; }
 .card-tape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .note-card.is-pinned .card-tape::before { content: ""; position: absolute; top: -9px; left: 50%; width: 72px; height: 18px; translate: -50% 0; rotate: -4deg; background: color-mix(in srgb, var(--amber) 62%, transparent); }
 :is(.note-card, .swatch).note-red { --note: light-dark(#fbe5e4, #432d30); }
@@ -88,7 +93,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :is(.note-card, .swatch).note-brown { --note: light-dark(#eee4da, #3c352e); }
 :is(.note-card, .swatch).note-gray { --note: light-dark(#e8ebef, #33383f); }
 
-.card-cover { display: block; width: calc(100% + 30px); max-height: 220px; margin: -14px -15px 10px; object-fit: cover; border-radius: 10px 10px 0 0; }
+.card-cover-frame { width: calc(100% + 29px); max-height: 220px; margin: -13.5px -14.5px 10px; overflow: hidden; border-radius: 9.5px 9.5px 0 0; transform-origin: center -.5px; rotate: var(--tilt, 0deg); transition: translate .15s ease; }
+:root[data-platform="desktop"] .card-cover-frame { width: calc(100% + 28px); margin-right: -13.5px; border-top-right-radius: 8.5px; }
+.card-cover { display: block; width: 100%; max-height: 220px; object-fit: cover; scale: 1.06; transition: translate .15s ease; }
 .jd-todo-head { display: flex; align-items: flex-start; gap: 4px; }
 .jd-todo-head h3 { flex: 1 1 auto; min-width: 0; }
 .jd-todo-head .jd-check { margin-top: -2px; }
@@ -114,7 +121,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .compact-preview-controls[hidden] { display: none; }
 .compact-preview-controls button { min-height: 32px; border: 0; border-radius: 6px; padding: 4px 6px; background: transparent; cursor: pointer; font-size: .85rem; }
 .compact-preview-controls button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-.jd-check { flex: none; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.jd-check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.jd-check svg { display: block; width: 16px; height: 16px; }
 .jd-task.is-done span { text-decoration: line-through; color: var(--muted); }
 /* Lists in levels on the cards (JotDrop design kaarten-en-lijsten, part 7): 3 levels. */
 .note-preview .jd-level-1 { margin-left: 1.25em; }
@@ -127,9 +135,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* A tag on a card stays on one line, cut with "…" (the full name is in its tooltip). A long tag with spaces used to wrap and
    fill the card as a grey oval (forum 51337 #52, 24 Nov). */
 .jd-tagchip:not(.jd-drawerchip) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-chip { box-sizing: border-box; min-width: 0; }
 .link-chip svg { width: 13px; height: 13px; fill: currentColor; flex: none; }
+.link-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-chip:hover { outline: 1px solid var(--accent); }
 .jd-files { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 9px; }
+.jd-files[hidden] { display: none; }
 .file-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 9px; border: 0; border-radius: 999px; font: inherit; font-size: .75rem; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; cursor: pointer; }
 .file-chip svg { width: 13px; height: 13px; fill: currentColor; flex: none; opacity: .8; }
 .file-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,11 +175,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-restoring #jotdrop-root { visibility: hidden; }
 .jd-totop { position: fixed; right: 18px; bottom: 18px; z-index: 20; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--surface); box-shadow: 3px 3px 0 var(--amber); font-size: 1.3rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; translate: 0 10px; transition: opacity .2s ease, translate .2s ease; }
 .jd-totop.is-shown { opacity: 1; pointer-events: auto; translate: 0 0; }
-@media (prefers-reduced-motion: reduce) { .card-paper, .jd-toast, .jd-totop, .card-pin, .card-actions { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .card-paper, .card-cover-frame, .card-cover, .jd-toast, .jd-totop, .card-pin, .card-actions { transition: none; } }
 /* On a phone a card shows a Keep-sized peek of the note, not the whole note. */
 :root[data-platform="mobile"] body { font-size: 14px; }
-:root[data-platform="mobile"] .card-cover { max-height: 150px; }
-@media (max-width: 599px) { #jotdrop-root { padding: 10px 10px 40px; } .jd-cols, .jd-col { gap: 10px; } .jd-filters { justify-content: stretch; } .jd-searchbox { max-width: none; } }
+:root[data-platform="mobile"] :is(.card-cover-frame, .card-cover) { max-height: 150px; }
+@media (max-width: 599px) {
+  :root[data-platform="desktop"] #jotdrop-root { padding: 10px 10px 40px; }
+  :root[data-platform="mobile"] #jotdrop-root { padding: 0 0 40px; }
+  .jd-cols, .jd-col { gap: 10px; }
+  .jd-filters { justify-content: stretch; }
+  .jd-searchbox { max-width: none; }
+}
 /* Less room above the first card on a narrow screen (forum 49904): Joplin already shows the note title "JotDrop", so our own
    "JotDrop" word goes, and the note count lives in the search box (renderSearchHint). The closed note box is one low line. */
 .jd-compose:not(.is-open) .jd-c-body { resize: none; }
