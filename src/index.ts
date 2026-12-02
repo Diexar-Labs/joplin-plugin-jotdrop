@@ -8,6 +8,7 @@ import { tickEdit } from './cloud-shared/format.mjs';
 import { boardRank } from './board/order.js';
 import { isAdvancedSearch } from './board/search.js';
 import { fileChip, resourceLinks, soundLinks } from './fileChips.mjs';
+import { resourceBytesFromResponse } from './resourceData.mjs';
 import { aiFileKinds, registerAiSettings, setupAsk } from './ai';
 
 // JotDrop for Joplin. One special note is the board: when it is open, the JotDrop editor view
@@ -28,7 +29,7 @@ const PREVIEW_CHARS = 6000;
 
 const views = new Set<string>();
 // Per image resource: where the webview can load it, and whether it is a JotDrop drawing (its lines travel inside the PNG).
-const imageCache = new Map<string, { url: string; drawing: boolean } | null>();
+const imageCache = new Map<string, { url: string | null; drawing: boolean; mime: string } | null>();
 let platform = 'desktop';
 // The board note, kept in memory so the editor activation check can answer without a lookup.
 let boardId: string | null = null;
@@ -90,14 +91,15 @@ function fileUrl(path: string) {
 	return path.startsWith('/') ? `file://${encodeURI(path)}` : `file:///${encodeURI(path.replace(/\\/g, '/'))}`;
 }
 
-async function firstImage(body: string): Promise<{ id: string; url: string; drawing: boolean } | null> {
+async function firstImage(body: string): Promise<{ id: string; url: string | null; drawing: boolean; mime: string } | null> {
 	const ids = [...body.matchAll(/!\[[^\]]*\]\(:\/([0-9a-fA-F]{32})[^)]*\)|<img\b[^>]*\bsrc=["']:\/([0-9a-fA-F]{32})/g)].map((m) => m[1] || m[2]);
 	for (const id of ids) {
 		if (!imageCache.has(id)) {
 			try {
 				const resource = await joplin.data.get(['resources', id], { fields: ['id', 'mime', 'title'] });
 				imageCache.set(id, resource && String(resource.mime).startsWith('image/')
-					? { url: fileUrl(await joplin.data.resourcePath(id)), drawing: isDrawingName(String(resource.title || '')) }
+					? { url: platform === 'mobile' && location.protocol === 'about:' ? null : fileUrl(await joplin.data.resourcePath(id)),
+						drawing: isDrawingName(String(resource.title || '')), mime: String(resource.mime) }
 					: null);
 			} catch {
 				imageCache.set(id, null);
@@ -336,20 +338,16 @@ function base64(bytes: Uint8Array) {
 }
 
 async function resourceBytes(id: string): Promise<Uint8Array> {
-	const file: any = await joplin.data.get(['resources', id, 'file']);
-	const body = file && file.body !== undefined ? file.body : file;
-	let bytes: Uint8Array | null = null;
-	if (body instanceof Uint8Array) bytes = body;
-	else if (body && body.type === 'Buffer' && Array.isArray(body.data)) bytes = Uint8Array.from(body.data);
-	else if (body instanceof ArrayBuffer) bytes = new Uint8Array(body);
-	if (!bytes) throw new Error('No image data');
-	return bytes;
+	return resourceBytesFromResponse(await joplin.data.get(['resources', id, 'file']));
 }
 
 // Fallback when the webview may not read the resource file directly (expected on mobile).
-async function imageData(id: string) {
-	const resource = await joplin.data.get(['resources', id], { fields: ['mime'] });
-	return `data:${resource.mime};base64,${base64(await resourceBytes(id))}`;
+async function imageData(id: string, mime?: string) {
+	if (!mime || !/^image\/[\w.+-]+$/i.test(mime)) {
+		const resource = await joplin.data.get(['resources', id], { fields: ['mime'] });
+		mime = String(resource.mime);
+	}
+	return `data:${mime};base64,${base64(await resourceBytes(id))}`;
 }
 
 // A drawing (a PNG with its lines inside, the same format as the JotDrop app) becomes a resource; the note gets its
@@ -471,7 +469,7 @@ async function answer(message: any) {
 		});
 		return cardFor(note.id);
 	}
-	case 'imageData': return imageData(message.id);
+	case 'imageData': return imageData(message.id, message.mime);
 	case 'drawingData': return base64(await resourceBytes(message.id));
 	case 'saveDrawing': return saveDrawing(message);
 	case 'cloud': return openCloud(notifyBoards);

@@ -9,6 +9,7 @@ import { createAsk } from './ask.js';
 import { createDuplicates } from './duplicates.js';
 import { isAdvancedSearch } from './search.js';
 import { sizeText } from '../fileChips.mjs';
+import { createCoverFilePolicy } from './cover-source.js';
 
 const PAGE = 60;
 const COLOR_KEYS = ['default', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'brown', 'gray'];
@@ -899,6 +900,8 @@ async function renderGrid(fromTop) {
   if (pinned.length && others.length) parts.push(h('h2', { class: 'jd-section', text: t.others }));
   if (others.length) parts.push(boxes.others);
   if (!cards.length && !emptyDrawer) parts.push(h('p', { class: 'jd-empty', text: state.archive ? t.archiveEmpty : (state.cards.length ? t.noMatch : t.noNotes) }));
+  coverObserver?.disconnect();
+  coverObserver = null;
   els.grid.replaceChildren(...parts);
   for (const preview of cardPreviews.values()) preview.destroy();
   cardPreviews.clear();
@@ -1180,13 +1183,66 @@ function dueBadge(c) {
   return h('p', { class: `card-reminder${overdue ? ' is-overdue' : ''}`, text: `${overdue ? `⚠ ${t.overdue}` : `⏰ ${t.due}`} ${when}` });
 }
 
+const coverFilePolicy = createCoverFilePolicy((url) => new Promise((resolve, reject) => {
+  const probe = new Image();
+  const finish = (settle) => {
+    clearTimeout(timer);
+    probe.onload = null;
+    probe.onerror = null;
+    settle();
+  };
+  const timer = setTimeout(() => finish(reject), 10000);
+  probe.onload = () => finish(resolve);
+  probe.onerror = () => finish(reject);
+  probe.src = url;
+}));
+let coverObserver = null;
+const coverFallbacks = new WeakMap();
+
+function queueCoverFallback(img, fallback) {
+  if (typeof IntersectionObserver !== 'function') return fallback();
+  const card = img.parentElement;
+  const rect = card.getBoundingClientRect();
+  const top = desktopBoard() ? boardScroller().getBoundingClientRect().top : 0;
+  if (rect.bottom >= top - 300 && rect.top <= boardViewportBottom() + 300) return fallback();
+  if (!coverObserver) {
+    coverObserver = new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        const load = coverFallbacks.get(entry.target);
+        coverFallbacks.delete(entry.target);
+        load?.();
+      }
+    }, { root: desktopBoard() ? boardScroller() : null, rootMargin: '300px 0px' });
+  }
+  coverFallbacks.set(card, fallback);
+  coverObserver.observe(card);
+}
+
 function cover(image) {
-  const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
-  img.addEventListener('error', async () => {
-    if (img.dataset.fallback) return img.remove();
+  const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
+  if (location.protocol === 'about:' && !desktopBoard()) coverFilePolicy.failed(image.url);
+  const fallback = async () => {
+    if (!img.isConnected || img.dataset.fallback) return;
     img.dataset.fallback = '1';
-    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+    coverObserver?.unobserve(img.parentElement);
+    coverFallbacks.delete(img.parentElement);
+    try {
+      const url = await post({ type: 'imageData', id: image.id, mime: image.mime });
+      if (img.isConnected) img.src = url;
+    } catch { img.remove(); }
+  };
+  img.addEventListener('error', () => {
+    if (img.dataset.fallback) return img.remove();
+    coverFilePolicy.failed(img.src);
+    fallback();
   });
+  coverFilePolicy.route(image.url).then((route) => {
+    if (!img.isConnected) return;
+    if (route === 'fallback') queueCoverFallback(img, fallback);
+    else img.src = image.url;
+  }).catch(() => img.remove());
   return img;
 }
 
