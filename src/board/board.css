@@ -114,7 +114,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .compact-preview-controls[hidden] { display: none; }
 .compact-preview-controls button { min-height: 32px; border: 0; border-radius: 6px; padding: 4px 6px; background: transparent; cursor: pointer; font-size: .85rem; }
 .compact-preview-controls button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
-.jd-check { flex: none; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.jd-check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.jd-check svg { display: block; width: 16px; height: 16px; }
 .jd-task.is-done span { text-decoration: line-through; color: var(--muted); }
 /* Lists in levels on the cards (JotDrop design kaarten-en-lijsten, part 7): 3 levels. */
 .note-preview .jd-level-1 { margin-left: 1.25em; }
@@ -169,7 +170,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* On a phone a card shows a Keep-sized peek of the note, not the whole note. */
 :root[data-platform="mobile"] body { font-size: 14px; }
 :root[data-platform="mobile"] .card-cover { max-height: 150px; }
-@media (max-width: 599px) { #jotdrop-root { padding: 10px 10px 40px; } .jd-cols, .jd-col { gap: 10px; } .jd-filters { justify-content: stretch; } .jd-searchbox { max-width: none; } }
+@media (max-width: 599px) {
+  :root[data-platform="desktop"] #jotdrop-root { padding: 10px 10px 40px; }
+  :root[data-platform="mobile"] #jotdrop-root { padding: 0 0 40px; }
+  .jd-cols, .jd-col { gap: 10px; }
+  .jd-filters { justify-content: stretch; }
+  .jd-searchbox { max-width: none; }
+}
 /* Less room above the first card on a narrow screen (forum 49904): Joplin already shows the note title "JotDrop", so our own
    "JotDrop" word goes, and the note count lives in the search box (renderSearchHint). The closed note box is one low line. */
 .jd-compose:not(.is-open) .jd-c-body { resize: none; }
