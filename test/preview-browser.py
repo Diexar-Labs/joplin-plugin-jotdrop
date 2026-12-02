@@ -15,6 +15,9 @@ def main():
     bodies["mixed"] = "Some tips first.\n\n- [ ] MA\n- [x] MB"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
     bodies["article"] = "Long article sentence. " * 300 + "\n- [ ] A\n- [x] B\n- [ ] C"
+    bodies["longtext"] = "Long article sentence. " * 300
+    bodies["shortoverflow"] = "\n".join(f"Line {i + 1}" for i in range(30))
+    bodies["fits"] = "First line\nSecond line"
     bodies["levels"] = "Intro\n- [ ] top\n\t- [ ] sub\n\t\t- [ ] deep\n\t\t\t- [ ] deeper\n- bullet"
     bodies["moving"] = "Before:\n- [ ] one\n- [ ] two\n- [x] done"
     # Attached files other than photos and sounds: up to three chips with name and size, then "+ N files".
@@ -79,23 +82,27 @@ def main():
             preview = card.locator(".note-preview")
             return {k: preview.get_attribute(f"data-{k}") for k in ["mode", "visible-tasks", "hidden-tasks", "checked-tasks"]}
 
-        # Like Keep: up to 10 open tasks at once, no More/Less, the rest behind "Open note - N more tasks".
+        # Like Keep: up to 10 open tasks at once, with a compact inline count for the rest.
         for count in [1, 5, 10, 11, 12, 100]:
             card = page.locator(f'[data-id="n{count}"]')
             assert state(card) == {"mode": "checklist", "visible-tasks": str(min(10, count)), "hidden-tasks": str(max(0, count - 10)), "checked-tasks": "0"}, (count, state(card))
-            assert card.locator('[data-preview-action="toggle"]').count() == 0
-            assert card.locator('[data-preview-action="open"]').count() == (1 if count > 10 else 0)
+            assert card.locator('.compact-preview-controls button').count() == 0
+            assert card.locator('.compact-preview-controls span').all_text_contents() == ([f"+{count - 10} more"] if count > 10 else [])
+        spacing = page.locator('[data-id="n11"]').evaluate("card => { const row = card.querySelector('.jd-task:last-child'); const control = card.querySelector('.compact-preview-controls'); const cardBox = card.getBoundingClientRect(); const controlBox = control.getBoundingClientRect(); const labelBox = control.querySelector('span').getBoundingClientRect(); return { gap: controlBox.top - row.getBoundingClientRect().bottom, padding: getComputedStyle(control).paddingTop, width: controlBox.width, contentWidth: cardBox.width - parseFloat(getComputedStyle(card).paddingLeft) - parseFloat(getComputedStyle(card).paddingRight), rightGap: cardBox.right - parseFloat(getComputedStyle(card).paddingRight) - labelBox.right }; }")
+        assert abs(spacing["gap"]) <= 2 and spacing["padding"] == "6px" and abs(spacing["width"] - spacing["contentWidth"]) <= 1 and abs(spacing["rightGap"]) <= 1, spacing
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
-        # Ticking task 10 changes line 10; after a moment it joins "+ 1 checked item" and task 11 moves up.
+        # Ticking task 10 changes line 10; after a moment it joins the checked count and task 11 moves up.
         card = page.locator('[data-id="n12"]')
         card.get_by_role("checkbox", name="task 10", exact=True).click()
         page.wait_for_function("id => messages.some(m=>m.type==='toggleTask'&&m.id===id&&m.line===9&&m.checked)", arg="n12")
         page.wait_for_timeout(700)
         assert state(card) == {"mode": "checklist", "visible-tasks": "10", "hidden-tasks": "1", "checked-tasks": "1"}, state(card)
-        assert card.locator('[data-preview-action="checked"]').text_content() == "+ 1 checked item"
+        assert card.locator('.compact-preview-controls span').all_text_contents() == ["+2 more (1 checked)"]
         assert card.get_by_role("checkbox", name="task 11", exact=True).count() == 1
         checked = page.locator('[data-id="checked"]')
         assert state(checked) == {"mode": "checklist", "visible-tasks": "8", "hidden-tasks": "0", "checked-tasks": "7"}, state(checked)
+        assert checked.locator('.compact-preview-controls span').all_text_contents() == ["+7 checked"]
+        assert checked.locator('.compact-preview-controls').evaluate("el => getComputedStyle(el).paddingTop") == "6px"
         assert checked.get_by_role("checkbox", checked=True).count() == 0
         # Tasks and other text make a mixed card (JotDrop design kaarten-en-lijsten, part 5; like Joplin's welcome
         # note "4. Tips"): the note's own order, real boxes, a ticked task struck through in its place.
@@ -125,10 +132,17 @@ def main():
         tagged = page.locator('[data-id="tagged"]')
         assert state(tagged)["mode"] == "checklist" and tagged.get_by_role("checkbox").count() == 2, state(tagged)
         article = page.locator('[data-id="article"]')
-        # mrjo118's case: the text keeps the text card's room and the card says how many tasks are behind "Open note".
+        # The text keeps the text card's room and the card says how many tasks are behind it.
         assert state(article) == {"mode": "mixed", "visible-tasks": "0", "hidden-tasks": "3", "checked-tasks": "0"}, state(article)
         assert article.get_by_role("checkbox").count() == 0
-        assert article.locator('[data-preview-action="open"]').text_content() == "Open note - 3 more tasks"
+        assert article.locator('.compact-preview-controls span').all_text_contents() == ["+3 more"]
+        assert page.locator('[data-id="longtext"] .compact-preview-controls button').count() == 0
+        assert page.locator('[data-id="longtext"] .compact-preview-controls span').count() == 0
+        assert page.locator('[data-id="longtext"] .note-preview').text_content().endswith("…")
+        short = page.locator('[data-id="shortoverflow"] .note-preview')
+        visible = short.locator('.jd-line').all_text_contents()
+        assert len(visible) < 30 and visible[-1].startswith("Line ") and visible[-1].endswith("…"), visible
+        assert page.locator('[data-id="fits"] .note-preview').text_content() == "First lineSecond line"
         intro = article.locator(".note-preview").text_content()
         assert intro.startswith("Long article sentence.") and intro.endswith("…"), intro[-60:]
         chips = page.locator('[data-id="files"] .file-chip')
