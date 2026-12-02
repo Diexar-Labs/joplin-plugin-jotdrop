@@ -1221,6 +1221,17 @@ function queueCoverFallback(img, fallback) {
 }
 
 function cover(image) {
+  // Native Android loads its resource files directly in the board WebView.
+  // Keep the original image/error path; only Joplin Web needs the byte bridge.
+  if (document.documentElement.dataset.platform === 'mobile' && location.protocol === 'file:') {
+    const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
+    img.addEventListener('error', async () => {
+      if (img.dataset.fallback) return img.remove();
+      img.dataset.fallback = '1';
+      try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+    });
+    return img;
+  }
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
   const webBoard = location.protocol === 'about:' && !desktopBoard();
   if (webBoard) coverFilePolicy.failed(image.url);

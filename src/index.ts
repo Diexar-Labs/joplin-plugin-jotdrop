@@ -30,7 +30,7 @@ const PREVIEW_CHARS = 6000;
 
 const views = new Set<string>();
 // Per image resource: where the webview can load it, and whether it is a JotDrop drawing (its lines travel inside the PNG).
-const imageCache = new Map<string, { url: string | null; drawing: boolean; mime: string } | null>();
+const imageCache = new Map<string, { url: string; drawing: boolean; mime: string } | null>();
 // Encoded thumbnails only, at most 50 MiB of data URL characters. Joplin keeps the originals.
 const coverCache = createCoverCache(50 * 1024 * 1024);
 let platform = 'desktop';
@@ -94,14 +94,14 @@ function fileUrl(path: string) {
 	return path.startsWith('/') ? `file://${encodeURI(path)}` : `file:///${encodeURI(path.replace(/\\/g, '/'))}`;
 }
 
-async function firstImage(body: string): Promise<{ id: string; url: string | null; drawing: boolean; mime: string } | null> {
+async function firstImage(body: string): Promise<{ id: string; url: string; drawing: boolean; mime: string } | null> {
 	const ids = [...body.matchAll(/!\[[^\]]*\]\(:\/([0-9a-fA-F]{32})[^)]*\)|<img\b[^>]*\bsrc=["']:\/([0-9a-fA-F]{32})/g)].map((m) => m[1] || m[2]);
 	for (const id of ids) {
 		if (!imageCache.has(id)) {
 			try {
 				const resource = await joplin.data.get(['resources', id], { fields: ['id', 'mime', 'title'] });
 				imageCache.set(id, resource && String(resource.mime).startsWith('image/')
-					? { url: platform === 'mobile' && location.protocol === 'about:' ? null : fileUrl(await joplin.data.resourcePath(id)),
+					? { url: fileUrl(await joplin.data.resourcePath(id)),
 						drawing: isDrawingName(String(resource.title || '')), mime: String(resource.mime) }
 					: null);
 			} catch {
