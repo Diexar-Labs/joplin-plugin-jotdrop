@@ -984,7 +984,7 @@ function cardEl(c) {
   const urls = noteUrls(shownNote.body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${shownNote.image ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
@@ -1182,12 +1182,14 @@ function dueBadge(c) {
 
 function cover(image) {
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy', src: image.url });
+  const frame = h('div', { class: 'card-cover-frame' }, img);
+  const remove = () => { frame.closest('.note-card')?.classList.remove('has-cover'); frame.remove(); };
   img.addEventListener('error', async () => {
-    if (img.dataset.fallback) return img.remove();
+    if (img.dataset.fallback) return remove();
     img.dataset.fallback = '1';
-    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { img.remove(); }
+    try { img.src = await post({ type: 'imageData', id: image.id }); } catch { remove(); }
   });
-  return img;
+  return frame;
 }
 
 function colorButton(c) {
