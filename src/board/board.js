@@ -114,6 +114,8 @@ let openMenu = null;
 let reloadTimer = 0;
 let columnsShown = 0;
 let lastData = '';
+let taskHeightHold = null;
+let taskScrollHold = null;
 let renderToken = 0;
 let appliedOpenRevision = null;
 let rememberTimer = 0;
@@ -147,6 +149,73 @@ const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
+
+function restoreBoardScroll(scroller, y, hold = null) {
+  if (!hold || taskScrollHold === hold) scroller.scrollTop = y;
+}
+
+function holdTaskScroll(id) {
+  releaseTaskScroll();
+  const scroller = boardScroller();
+  const hold = { id, y: scroller.scrollTop, timer: 0, poll: 0 };
+  taskScrollHold = hold;
+  // WebView may adjust scroll after a focused row moves or the card is replaced.
+  // Keep the tap position until the update settles; a new user gesture ends the hold.
+  const keep = () => {
+    if (taskScrollHold !== hold) return;
+    if (scroller.scrollTop !== hold.y) scroller.scrollTop = hold.y;
+    hold.poll = setTimeout(keep, 16);
+  };
+  hold.poll = setTimeout(keep, 16);
+}
+
+function settleTaskScroll(id) {
+  if (taskScrollHold?.id !== id) return;
+  const hold = taskScrollHold;
+  if (hold.timer) clearTimeout(hold.timer);
+  hold.timer = setTimeout(() => { if (taskScrollHold === hold) releaseTaskScroll(); }, 700);
+}
+
+function releaseTaskScroll() {
+  if (taskScrollHold?.timer) clearTimeout(taskScrollHold.timer);
+  if (taskScrollHold?.poll) clearTimeout(taskScrollHold.poll);
+  taskScrollHold = null;
+}
+
+function holdTaskCardHeight(id) {
+  const scroller = boardScroller();
+  const y = scroller.scrollTop;
+  // The last column's bottom margin sits outside the grid's measured height. Include it
+  // so a folded checklist row cannot reduce the page's scroll range while this card is visible.
+  const last = els.grid.lastElementChild;
+  const margin = last ? parseFloat(getComputedStyle(last).marginBottom) || 0 : 0;
+  const grid = els.grid.getBoundingClientRect();
+  const height = last ? last.getBoundingClientRect().bottom - grid.top + margin : grid.height;
+  els.grid.style.minHeight = `${Math.max(height, parseFloat(els.grid.style.minHeight) || 0)}px`;
+  if (!taskHeightHold) taskHeightHold = new Set();
+  taskHeightHold.add(id);
+  scroller.scrollTop = y;
+}
+
+function releaseTaskHeightHold() {
+  if (!taskHeightHold) return;
+  taskHeightHold = null;
+  els.grid.style.minHeight = '';
+}
+
+function releaseTaskHeightIfOffscreen() {
+  if (!taskHeightHold) return;
+  const scroller = boardScroller();
+  const top = desktopBoard() ? scroller.getBoundingClientRect().top : 0;
+  const bottom = boardViewportBottom();
+  for (const id of taskHeightHold) {
+    const card = els.grid.querySelector(`[data-id="${id}"]`);
+    if (!card) continue;
+    const rect = card.getBoundingClientRect();
+    if (rect.bottom > top && rect.top < bottom) return;
+  }
+  releaseTaskHeightHold();
+}
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -346,11 +415,15 @@ function replaceCard(card) {
   // A tick or a colour keeps the card in its place (Eric, 26 Oct: cards stay put).
   const old = els.grid.querySelector(`[data-id="${card.id}"]`);
   if (old) {
+    const scroller = boardScroller();
+    const hold = taskScrollHold?.id === card.id ? taskScrollHold : null;
+    const y = hold ? hold.y : scroller.scrollTop;
     cardPreviews.get(card.id)?.destroy();
     const replacement = cardEl(card);
     old.replaceWith(replacement);
     refreshDraggedCard();
     cardPreviews.get(card.id)?.fit();
+    restoreBoardScroll(scroller, y, hold);
   }
 }
 
@@ -457,7 +530,11 @@ function buildShell() {
   const toTop = h('button', { type: 'button', class: 'jd-totop', title: t.toTop, 'aria-label': t.toTop,
     onclick: () => scroller.scrollTo({ top: 0 }) }, '↑');
   const showToTop = () => toTop.classList.toggle('is-shown', scroller.scrollTop > scroller.clientHeight);
-  (desktopBoard() ? scroller : window).addEventListener('scroll', () => { showToTop(); scheduleRemember(); }, { passive: true });
+  (desktopBoard() ? scroller : window).addEventListener('scroll', () => {
+    if (taskScrollHold && scroller.scrollTop !== taskScrollHold.y) scroller.scrollTop = taskScrollHold.y;
+    showToTop(); releaseTaskHeightIfOffscreen(); scheduleRemember();
+  }, { passive: true });
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) window.addEventListener(type, releaseTaskScroll, { capture: true, passive: true });
   window.addEventListener('blur', flushRemember);
   window.addEventListener('pagehide', flushRemember);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushRemember(); });
@@ -856,6 +933,7 @@ function columnCount() {
 // Only the cards near the screen exist: more are fetched and added while scrolling. A re-render keeps as many as
 // were showing, so the page does not jump; `fromTop` is for a new filter or search.
 async function renderGrid(fromTop) {
+  if (fromTop) { releaseTaskHeightHold(); releaseTaskScroll(); }
   const token = ++renderToken;
   const deferWhilePressing = () => {
     setTimeout(() => { if (token === renderToken) renderGrid(fromTop); }, 100);
@@ -882,7 +960,8 @@ async function renderGrid(fromTop) {
   // Preview loading can finish after a new press has begun; keep its touch target attached.
   if (pendingDrag || drag) return deferWhilePressing();
   const scroller = boardScroller();
-  const y = scroller.scrollTop;
+  const hold = taskScrollHold;
+  const y = hold ? hold.y : scroller.scrollTop;
   columnsShown = columnCount();
   const box = () => {
     const el = h('div', { class: 'jd-cols' });
@@ -906,7 +985,9 @@ async function renderGrid(fromTop) {
   shown = 0;
   place(count);
   refreshDraggedCard();
-  scroller.scrollTop = restore ? restore.y : (fromTop ? 0 : y);
+  if (restore) restoreBoardScroll(scroller, restore.y);
+  else if (fromTop) scroller.scrollTop = 0;
+  else restoreBoardScroll(scroller, y, hold);
   // Photos load after this, so the opened card itself is put back where it was and held there; a board built again keeps the hold.
   if (restore && restore.id) holdCard(restore.id, restore.top);
   else if (fromTop) releaseCard();
@@ -1135,19 +1216,26 @@ function task(c, line) {
 // edit time, so another tap on it meanwhile is refused instead of hitting the wrong line.
 async function tick(c, line, row) {
   const at = performance.now();
+  holdTaskScroll(c.id);
+  if (!line.checked) holdTaskCardHeight(c.id);
   justTicked = line.checked ? undefined : { id: c.id, line: line.line, at };
   try {
     const answer = await post({ type: 'toggleTask', id: c.id, line: line.line, checked: !line.checked, expectedUpdated: c.updated });
-    if (answer.line === line.line || line.checked) { replaceCard(answer.card); return; }
+    if (answer.line === line.line || line.checked) { replaceCard(answer.card); settleTaskScroll(c.id); return; }
     justTicked = { id: c.id, line: answer.line, at };
     row.classList.add('is-done');
     const box = row.querySelector('.jd-check');
     box.textContent = '☑';
     box.setAttribute('aria-checked', 'true');
-    setTimeout(() => replaceCard(answer.card), Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
+    setTimeout(() => { replaceCard(answer.card); settleTaskScroll(c.id); }, Math.max(0, TICK_SHOWN_MS - (performance.now() - at)));
   } catch (error) {
+    if (!line.checked && taskHeightHold) {
+      taskHeightHold.delete(c.id);
+      if (!taskHeightHold.size) releaseTaskHeightHold();
+    }
     toast(String(error && error.message).includes('changed') ? t.changed : t.failed);
     await load();
+    settleTaskScroll(c.id);
   }
 }
 
