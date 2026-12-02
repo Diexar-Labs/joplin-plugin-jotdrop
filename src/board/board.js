@@ -981,10 +981,12 @@ async function loadMore() {
 
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
-  const lines = previewLines(shownNote.body, c.title, Infinity, Infinity);
+  const webBoard = location.protocol === 'about:' && !desktopBoard();
+  const body = webBoard ? (shownNote.audioLinks || []).reduce((text, link) => text.replace(link, ''), shownNote.body || '') : shownNote.body;
+  const lines = previewLines(body, c.title, Infinity, Infinity);
   // One chip per site: three links to the same site would show three identical chips.
   const hosts = new Set();
-  const urls = noteUrls(shownNote.body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
+  const urls = noteUrls(body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !shownNote.image;
   const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
@@ -1000,7 +1002,7 @@ function cardEl(c) {
         text: c.done ? '☑' : '☐', onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }),
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
-  if (shownNote.audio) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
+  if (shownNote.audio && !webBoard) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
   if (lines.length) {
     const preview = h('div', { class: 'note-preview' });
     card.append(preview);
@@ -1018,7 +1020,7 @@ function cardEl(c) {
       openLabel: t.openNote, checkedLabel: t.checkedItems, open: () => openCard(c.id),
     }));
   }
-  const files = shownNote.files || [];
+  const files = (shownNote.files || []).filter((file) => webBoard || !file.audio);
   if (files.length) card.append(fileChips(c, files));
   if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);

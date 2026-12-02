@@ -37,6 +37,8 @@ test('a sound can be any resource link without "!" before it, as the old lookbeh
 test('a photo or a sound is no chip; anything else is, with name and size', () => {
   assert.equal(fileChip({ id: ID, title: 'p.jpg', mime: 'image/jpeg', file_extension: 'jpg', size: 9 }), null);
   assert.equal(fileChip({ id: ID, title: 'memo.m4a', mime: 'audio/mp4', file_extension: 'm4a', size: 9 }), null);
+  assert.deepEqual(fileChip({ id: ID, title: 'memo.m4a', mime: 'audio/mp4', file_extension: 'm4a', size: 9 }, '', true),
+    { id: ID, name: 'memo.m4a', kind: 'audio', size: 9, audio: true });
   assert.equal(fileChip({ id: ID, title: 'odd.heic', mime: 'image/heic', file_extension: 'heic', size: 9 }), null);
   assert.deepEqual(fileChip({ id: ID, title: 'Offer.pdf', mime: 'application/pdf', file_extension: 'pdf', size: 2048 }), { id: ID, name: 'Offer.pdf', kind: 'pdf', size: 2048 });
   assert.deepEqual(fileChip({ id: ID, title: '', mime: 'application/zip', file_extension: 'zip', size: -1 }, 'backup'), { id: ID, name: 'backup', kind: 'file', size: 0 });

@@ -153,41 +153,42 @@ function keepTasks(body: string): string {
 	return /^\s*[-*+] \[[ xX]\] /m.test(body) ? body : body.slice(0, PREVIEW_CHARS);
 }
 
-// Per resource: its chip, or null for a photo or a sound. Not kept: a link to a note, and a file without its size yet
+// Per resource: its chip, or null for a photo. Not kept: a link to a note, and a file without its size yet
 // (still coming by sync), so it gets its chip and size once it is here.
 const chipCache = new Map<string, any>();
 
-// Every other attached file (a PDF, a document) as a chip with name and size, like the website; its link is not shown as text as well.
+// Attached files, including audio for Joplin Web, as chips with name and size. Native boards keep their audio player.
 async function attachedFiles(body: string) {
 	const files: any[] = [];
 	const links: string[] = [];
+	const audioLinks: string[] = [];
 	for (const { link, id, text } of resourceLinks(body)) {
 		let chip = chipCache.get(id);
 		if (chip === undefined) {
 			try {
 				const resource = await joplin.data.get(['resources', id], { fields: ['id', 'title', 'mime', 'file_extension', 'size'] });
-				chip = resource ? fileChip(resource, text) : undefined;
+				chip = resource ? fileChip(resource, text, true) : undefined;
 				if (chip === null || chip?.size) chipCache.set(id, chip);
 			} catch {
 				// A link to a note, or a resource that is gone: no chip.
 			}
 		}
 		if (!chip) continue;
-		links.push(link);
+		(chip.audio ? audioLinks : links).push(link);
 		if (!files.some((file) => file.id === chip.id)) files.push(chip);
 	}
-	return { files, links };
+	return { files, links, audioLinks };
 }
 
 async function preview(id: string) {
 	const note = await joplin.data.get(['notes', id], { fields: ['id', 'body', 'updated_time'] });
 	const body: string = note.body || '';
 	const audio = await firstAudio(body);
-	const { files, links } = await attachedFiles(body);
+	const { files, links, audioLinks } = await attachedFiles(body);
 	let shown = audio ? body.replace(audio.link, '') : body;
 	for (const link of links) shown = shown.replace(link, '');
 	// askFiles: the kinds of file Ask JotDrop's card menu can send (a recording, a photo, a PDF).
-	return { id, updated: note.updated_time, body: keepTasks(shown), image: await firstImage(body), audio: audio?.url || null, files, askFiles: await aiFileKinds(body) };
+	return { id, updated: note.updated_time, body: keepTasks(shown), image: await firstImage(body), audio: audio?.url || null, audioLinks, files, askFiles: await aiFileKinds(body) };
 }
 
 async function tagMap(): Promise<Map<string, string[]>> {
