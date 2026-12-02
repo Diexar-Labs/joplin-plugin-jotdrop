@@ -181,6 +181,88 @@ def main():
                 assert all(bottom <= 1 for bottom in sizes["rows"]), sizes
             if width == 390:
                 page.screenshot(path=str(shots / "joplin-mobile.png"), full_page=True)
+
+        # When the last visible task folds into the checked summary, the card becomes shorter.
+        # The viewport stays put on both the document scroller and the desktop board scroller.
+        for platform in ("mobile", "desktop"):
+            folded = browser.new_page(viewport={"width": 390, "height": 400})
+            folded.on("pageerror", lambda error: errors.append(str(error)))
+            folded.route("http://jotdrop.test/**", serve)
+            folded.add_init_script(bridge.replace('"platform": "desktop"', f'"platform": "{platform}"') + """
+              window.data.cards = data.cards.filter(c => c.id === 'n10');
+              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 7}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
+              const post = webviewApi.postMessage;
+              webviewApi.postMessage = async message => {
+                const result = await post(message);
+                if (message.type === 'toggleTask') setTimeout(changed, 10);
+                return result;
+              };
+            """)
+            folded.goto("http://jotdrop.test/", wait_until="networkidle")
+            card = folded.locator('[data-id="n10"]')
+            card.locator('.jd-task').first.wait_for()
+            before_height = card.evaluate("el => el.getBoundingClientRect().height")
+            before_y = folded.evaluate("""platform => {
+              const scroller = platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement;
+              scroller.scrollTop = scroller.scrollHeight;
+              return scroller.scrollTop;
+            }""", platform)
+            assert before_y > 40, (platform, before_y)
+            folded.get_by_role("checkbox", name="task 1", exact=True).evaluate("el => el.click()")
+            folded.wait_for_function("document.querySelector('[data-id=\"n10\"] .note-preview')?.dataset.checkedTasks === '2'")
+            after_height = card.evaluate("el => el.getBoundingClientRect().height")
+            after_y = folded.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert after_height < before_height - 10, (platform, before_height, after_height)
+            assert abs(after_y - before_y) < 2, (platform, before_y, after_y)
+            folded.close()
+
+        # A long card can keep exactly the same height as the next hidden task fills the row.
+        # Simulate WebView losing its scroll position when that card is replaced after a tick.
+        for platform in ("mobile", "desktop"):
+            tall = browser.new_page(viewport={"width": 390, "height": 400})
+            tall.on("pageerror", lambda error: errors.append(str(error)))
+            tall.route("http://jotdrop.test/**", serve)
+            tall.add_init_script(bridge.replace('"platform": "desktop"', f'"platform": "{platform}"') + """
+              window.data.cards = data.cards.filter(c => c.id === 'n10');
+              window.bodies.n10 = '- [x] done\\n' + Array.from({length: 20}, (_, i) => `- [ ] task ${i + 1}`).join('\\n');
+              window.moveChecked = true;
+              const post = webviewApi.postMessage;
+              webviewApi.postMessage = async message => {
+                const result = await post(message);
+                if (message.type === 'toggleTask') {
+                  setTimeout(() => { (data.platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop = 0; }, 5);
+                  setTimeout(changed, 10);
+                }
+                return result;
+              };
+              const replaceWith = Element.prototype.replaceWith;
+              Element.prototype.replaceWith = function (...nodes) {
+                const checklist = this.matches('.note-card[data-id="n10"]');
+                const result = replaceWith.apply(this, nodes);
+                if (checklist) (data.platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop = 0;
+                return result;
+              };
+            """)
+            tall.goto("http://jotdrop.test/", wait_until="networkidle")
+            card = tall.locator('[data-id="n10"]')
+            card.locator('.jd-task').first.wait_for()
+            before_height = card.evaluate("el => el.getBoundingClientRect().height")
+            before_y = tall.evaluate("""platform => {
+              const scroller = platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement;
+              scroller.scrollTop = scroller.scrollHeight;
+              return scroller.scrollTop;
+            }""", platform)
+            assert before_y > 40, (platform, before_y)
+            card.locator('.jd-check').evaluate_all("els => els.find(el => el.getBoundingClientRect().top > 20 && el.getBoundingClientRect().bottom < innerHeight - 20).click()")
+            tall.wait_for_timeout(100)
+            during_y = tall.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert abs(during_y - before_y) < 2, (platform, before_y, during_y)
+            tall.wait_for_function("document.querySelector('[data-id=\"n10\"] .note-preview')?.dataset.checkedTasks === '2'")
+            after_height = card.evaluate("el => el.getBoundingClientRect().height")
+            after_y = tall.evaluate("platform => (platform === 'desktop' ? document.getElementById('jotdrop-root') : document.scrollingElement).scrollTop", platform)
+            assert abs(after_height - before_height) < 2, (platform, before_height, after_height)
+            assert abs(after_y - before_y) < 2, (platform, before_y, after_y)
+            tall.close()
         assert not errors, errors
         print("Joplin synthetic board (Keep model): 0/1/5/10/11/12/100, source line 10 then folded, checked folded, mixed with boxes, levels, move checked, tag line, article, file chips, table, resize and large text PASS")
         browser.close()
