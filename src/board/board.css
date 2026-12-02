@@ -168,7 +168,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* On a phone a card shows a Keep-sized peek of the note, not the whole note. */
 :root[data-platform="mobile"] body { font-size: 14px; }
 :root[data-platform="mobile"] .card-cover { max-height: 150px; }
-@media (max-width: 599px) { #jotdrop-root { padding: 10px 10px 40px; } .jd-cols, .jd-col { gap: 10px; } .jd-filters { justify-content: stretch; } .jd-searchbox { max-width: none; } }
+@media (max-width: 599px) { #jotdrop-root { padding: 10px 2px 40px; } .jd-cols, .jd-col { gap: 10px; } .jd-filters { justify-content: stretch; } .jd-searchbox { max-width: none; } }
 /* Less room above the first card on a narrow screen (forum 49904): Joplin already shows the note title "JotDrop", so our own
    "JotDrop" word goes, and the note count lives in the search box (renderSearchHint). The closed note box is one low line. */
 .jd-compose:not(.is-open) .jd-c-body { resize: none; }
