@@ -1032,7 +1032,7 @@ function cardEl(c) {
       : h('span', { class: 'jd-tagchip', title: `#${tag}`, text: `#${tag}` }))),
     ...(hiddenTags.length ? [h('span', { class: 'jd-tagchip jd-tagmore', title: hiddenTags.join(' '), 'aria-label': t.moreTagsOnCard(hiddenTags.join(' ')), text: `+${hiddenTags.length}` })] : []),
     ...urls.map((url) => h('a', { class: 'link-chip', href: url, title: url, draggable: 'false',
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), urlHost(url))),
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); post({ type: 'openUrl', url }).catch(() => toast(t.failed)); } }, icon(LINK), h('span', { class: 'link-chip-label', text: urlHost(url) }))),
   ];
   if (chips.length) card.append(h('div', { class: 'jd-chips' }, chips));
   card.append(

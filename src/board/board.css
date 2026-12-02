@@ -134,7 +134,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* A tag on a card stays on one line, cut with "…" (the full name is in its tooltip). A long tag with spaces used to wrap and
    fill the card as a grey oval (forum 51337 #52, 24 Nov). */
 .jd-tagchip:not(.jd-drawerchip) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-chip { box-sizing: border-box; min-width: 0; }
 .link-chip svg { width: 13px; height: 13px; fill: currentColor; flex: none; }
+.link-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-chip:hover { outline: 1px solid var(--accent); }
 .jd-files { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 9px; }
 .file-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 9px; border: 0; border-radius: 999px; font: inherit; font-size: .75rem; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; cursor: pointer; }
