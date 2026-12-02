@@ -155,7 +155,7 @@ const chipCache = new Map<string, any>();
 // Every other attached file (a PDF, a document) as a chip with name and size, like the website; its link is not shown as text as well.
 async function attachedFiles(body: string) {
 	const files: any[] = [];
-	const links: string[] = [];
+	const links: { link: string; text: string }[] = [];
 	for (const { link, id, text } of resourceLinks(body)) {
 		let chip = chipCache.get(id);
 		if (chip === undefined) {
@@ -168,7 +168,7 @@ async function attachedFiles(body: string) {
 			}
 		}
 		if (!chip) continue;
-		links.push(link);
+		links.push({ link, text: text.trim() || chip.name });
 		if (!files.some((file) => file.id === chip.id)) files.push(chip);
 	}
 	return { files, links };
@@ -179,10 +179,15 @@ async function preview(id: string) {
 	const body: string = note.body || '';
 	const audio = await firstAudio(body);
 	const { files, links } = await attachedFiles(body);
+	// Both forms travel with the preview, so the board can switch the setting without a second fetch.
 	let shown = audio ? body.replace(audio.link, '') : body;
-	for (const link of links) shown = shown.replace(link, '');
+	let withFiles = shown;
+	for (const { link, text } of links) {
+		shown = shown.replace(link, '');
+		withFiles = withFiles.replace(link, () => text);
+	}
 	// askFiles: the kinds of file Ask JotDrop's card menu can send (a recording, a photo, a PDF).
-	return { id, updated: note.updated_time, body: keepTasks(shown), image: await firstImage(body), audio: audio?.url || null, files, askFiles: await aiFileKinds(body) };
+	return { id, updated: note.updated_time, body: keepTasks(shown), bodyWithFiles: links.length ? keepTasks(withFiles) : undefined, image: await firstImage(body), audio: audio?.url || null, files, askFiles: await aiFileKinds(body) };
 }
 
 async function tagMap(): Promise<Map<string, string[]>> {
@@ -576,7 +581,7 @@ joplin.plugins.register({
 			...(platform === 'mobile' ? {
 				showMobilePanel: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show the JotDrop plugin panel', description: 'Shows the board launcher behind the puzzle button on mobile. Restart Joplin after changing this setting.' },
 			} : {}),
-			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides link, tag and file chips on note cards.' },
+			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, ordinary tag and file chips. Paper drawer chips and attachment names in note text remain visible.' },
 			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
 			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
 			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
