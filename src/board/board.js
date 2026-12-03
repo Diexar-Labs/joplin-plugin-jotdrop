@@ -1359,8 +1359,9 @@ function queueCoverFallback(img, fallback) {
 }
 
 function cover(image) {
+  const webBoard = location.protocol === 'about:' && !desktopBoard();
   const img = h('img', { class: 'card-cover', alt: '', loading: 'lazy' });
-  const frame = h('div', { class: 'card-cover-frame' }, img);
+  const frame = h('div', { class: `card-cover-frame${webBoard ? ' web-cover' : ''}` }, img);
   const remove = () => {
     coverObserver?.unobserve(frame);
     coverFallbacks.delete(frame);
@@ -1378,7 +1379,6 @@ function cover(image) {
     img.src = image.url;
     return frame;
   }
-  const webBoard = location.protocol === 'about:' && !desktopBoard();
   if (webBoard) coverFilePolicy.failed(image.url);
   img.addEventListener('load', () => {
     if (!webBoard || img.dataset.fallback !== '1' || img.dataset.thumbnail || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(image.mime || '')) return;
