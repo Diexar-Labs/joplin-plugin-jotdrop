@@ -1423,9 +1423,14 @@ function cover(image) {
   };
   img.addEventListener('error', () => {
     if (img.dataset.fallback) return remove();
-    coverFilePolicy.failed(img.src);
+    if (webBoard) coverFilePolicy.failed(img.src);
     fallback();
   });
+  if (!webBoard) {
+    if (image.url) img.src = image.url;
+    else queueCoverFallback(img, fallback);
+    return frame;
+  }
   coverFilePolicy.route(image.url).then((route) => {
     if (!img.isConnected) return;
     if (route === 'fallback') queueCoverFallback(img, fallback);
