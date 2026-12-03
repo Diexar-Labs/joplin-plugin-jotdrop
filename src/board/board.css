@@ -96,6 +96,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .card-cover-frame { width: calc(100% + 29px); max-height: 220px; margin: -13.5px -14.5px 10px; overflow: hidden; border-radius: 9.5px 9.5px 0 0; transform-origin: center -.5px; rotate: var(--tilt, 0deg); transition: translate .15s ease; }
 :root[data-platform="desktop"] .card-cover-frame { width: calc(100% + 28px); margin-right: -13.5px; border-top-right-radius: 8.5px; }
 .card-cover { display: block; width: 100%; max-height: 220px; object-fit: cover; scale: 1.06; transition: translate .15s ease; }
+/* Web covers arrive through the bridge, including cache hits. Reserve their height before the image has a source. */
+.card-cover-frame.web-cover { position: relative; aspect-ratio: 4 / 3; }
+.web-cover .card-cover { position: absolute; inset: 0; height: 100%; max-height: none; }
 .jd-todo-head { display: flex; align-items: flex-start; gap: 4px; }
 .jd-todo-head h3 { flex: 1 1 auto; min-width: 0; }
 .jd-todo-head .jd-check { margin-top: -2px; }

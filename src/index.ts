@@ -8,6 +8,8 @@ import { tickEdit } from './cloud-shared/format.mjs';
 import { boardRank } from './board/order.js';
 import { isAdvancedSearch } from './board/search.js';
 import { fileChip, resourceLinks, soundLinks } from './fileChips.mjs';
+import { resourceBytesFromResponse } from './resourceData.mjs';
+import { createCoverCache } from './coverCache.mjs';
 import { aiFileKinds, registerAiSettings, setupAsk } from './ai';
 
 // JotDrop for Joplin. One special note is the board: when it is open, the JotDrop editor view
@@ -28,7 +30,9 @@ const PREVIEW_CHARS = 6000;
 
 const views = new Set<string>();
 // Per image resource: where the webview can load it, and whether it is a JotDrop drawing (its lines travel inside the PNG).
-const imageCache = new Map<string, { url: string; drawing: boolean } | null>();
+const imageCache = new Map<string, { url: string; drawing: boolean; mime: string } | null>();
+// Encoded thumbnails only, at most 50 MiB of data URL characters. Joplin keeps the originals.
+const coverCache = createCoverCache(50 * 1024 * 1024);
 let platform = 'desktop';
 // The board note, kept in memory so the editor activation check can answer without a lookup.
 let boardId: string | null = null;
@@ -90,14 +94,15 @@ function fileUrl(path: string) {
 	return path.startsWith('/') ? `file://${encodeURI(path)}` : `file:///${encodeURI(path.replace(/\\/g, '/'))}`;
 }
 
-async function firstImage(body: string): Promise<{ id: string; url: string; drawing: boolean } | null> {
+async function firstImage(body: string): Promise<{ id: string; url: string; drawing: boolean; mime: string } | null> {
 	const ids = [...body.matchAll(/!\[[^\]]*\]\(:\/([0-9a-fA-F]{32})[^)]*\)|<img\b[^>]*\bsrc=["']:\/([0-9a-fA-F]{32})/g)].map((m) => m[1] || m[2]);
 	for (const id of ids) {
 		if (!imageCache.has(id)) {
 			try {
 				const resource = await joplin.data.get(['resources', id], { fields: ['id', 'mime', 'title'] });
 				imageCache.set(id, resource && String(resource.mime).startsWith('image/')
-					? { url: fileUrl(await joplin.data.resourcePath(id)), drawing: isDrawingName(String(resource.title || '')) }
+					? { url: fileUrl(await joplin.data.resourcePath(id)),
+						drawing: isDrawingName(String(resource.title || '')), mime: String(resource.mime) }
 					: null);
 			} catch {
 				imageCache.set(id, null);
@@ -148,41 +153,42 @@ function keepTasks(body: string): string {
 	return /^\s*[-*+] \[[ xX]\] /m.test(body) ? body : body.slice(0, PREVIEW_CHARS);
 }
 
-// Per resource: its chip, or null for a photo or a sound. Not kept: a link to a note, and a file without its size yet
+// Per resource: its chip, or null for a photo. Not kept: a link to a note, and a file without its size yet
 // (still coming by sync), so it gets its chip and size once it is here.
 const chipCache = new Map<string, any>();
 
-// Every other attached file (a PDF, a document) as a chip with name and size, like the website; its link is not shown as text as well.
+// Attached files, including audio for Joplin Web, as chips with name and size. Native boards keep their audio player.
 async function attachedFiles(body: string) {
 	const files: any[] = [];
 	const links: string[] = [];
+	const audioLinks: string[] = [];
 	for (const { link, id, text } of resourceLinks(body)) {
 		let chip = chipCache.get(id);
 		if (chip === undefined) {
 			try {
 				const resource = await joplin.data.get(['resources', id], { fields: ['id', 'title', 'mime', 'file_extension', 'size'] });
-				chip = resource ? fileChip(resource, text) : undefined;
+				chip = resource ? fileChip(resource, text, true) : undefined;
 				if (chip === null || chip?.size) chipCache.set(id, chip);
 			} catch {
 				// A link to a note, or a resource that is gone: no chip.
 			}
 		}
 		if (!chip) continue;
-		links.push(link);
+		(chip.audio ? audioLinks : links).push(link);
 		if (!files.some((file) => file.id === chip.id)) files.push(chip);
 	}
-	return { files, links };
+	return { files, links, audioLinks };
 }
 
 async function preview(id: string) {
 	const note = await joplin.data.get(['notes', id], { fields: ['id', 'body', 'updated_time'] });
 	const body: string = note.body || '';
 	const audio = await firstAudio(body);
-	const { files, links } = await attachedFiles(body);
+	const { files, links, audioLinks } = await attachedFiles(body);
 	let shown = audio ? body.replace(audio.link, '') : body;
 	for (const link of links) shown = shown.replace(link, '');
 	// askFiles: the kinds of file Ask JotDrop's card menu can send (a recording, a photo, a PDF).
-	return { id, updated: note.updated_time, body: keepTasks(shown), image: await firstImage(body), audio: audio?.url || null, files, askFiles: await aiFileKinds(body) };
+	return { id, updated: note.updated_time, body: keepTasks(shown), image: await firstImage(body), audio: audio?.url || null, audioLinks, files, askFiles: await aiFileKinds(body) };
 }
 
 async function tagMap(): Promise<Map<string, string[]>> {
@@ -336,20 +342,22 @@ function base64(bytes: Uint8Array) {
 }
 
 async function resourceBytes(id: string): Promise<Uint8Array> {
-	const file: any = await joplin.data.get(['resources', id, 'file']);
-	const body = file && file.body !== undefined ? file.body : file;
-	let bytes: Uint8Array | null = null;
-	if (body instanceof Uint8Array) bytes = body;
-	else if (body && body.type === 'Buffer' && Array.isArray(body.data)) bytes = Uint8Array.from(body.data);
-	else if (body instanceof ArrayBuffer) bytes = new Uint8Array(body);
-	if (!bytes) throw new Error('No image data');
-	return bytes;
+	return resourceBytesFromResponse(await joplin.data.get(['resources', id, 'file']));
 }
 
 // Fallback when the webview may not read the resource file directly (expected on mobile).
-async function imageData(id: string) {
-	const resource = await joplin.data.get(['resources', id], { fields: ['mime'] });
-	return `data:${resource.mime};base64,${base64(await resourceBytes(id))}`;
+async function imageData(id: string, mime?: string) {
+	if (!mime || !/^image\/[\w.+-]+$/i.test(mime)) {
+		const resource = await joplin.data.get(['resources', id], { fields: ['mime'] });
+		mime = String(resource.mime);
+	}
+	return `data:${mime};base64,${base64(await resourceBytes(id))}`;
+}
+
+function cacheCoverThumbnail(id: string, thumbnail: string) {
+	if (!/^[a-f0-9]{32}$/i.test(id) || typeof thumbnail !== 'string' || thumbnail.length > 512 * 1024) return false;
+	if (!/^data:image\/(?:webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(thumbnail)) return false;
+	return coverCache.set(id, thumbnail);
 }
 
 // A drawing (a PNG with its lines inside, the same format as the JotDrop app) becomes a resource; the note gets its
@@ -471,7 +479,9 @@ async function answer(message: any) {
 		});
 		return cardFor(note.id);
 	}
-	case 'imageData': return imageData(message.id);
+	case 'imageData': return imageData(message.id, message.mime);
+	case 'coverData': return coverCache.get(message.id, () => imageData(message.id, message.mime));
+	case 'cacheCoverThumbnail': return cacheCoverThumbnail(message.id, message.thumbnail);
 	case 'drawingData': return base64(await resourceBytes(message.id));
 	case 'saveDrawing': return saveDrawing(message);
 	case 'cloud': return openCloud(notifyBoards);
