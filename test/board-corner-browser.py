@@ -4,7 +4,11 @@
 shadow's colour, so it showed as a square corner on anything else: the amber shadow under the pointer stuck out past the fold
 on a phone. It has to be open. The board lies on magenta for the measurement, a colour the plugin never uses; the cut-off bit
 shows it at rest, under the pointer and halfway through the shadow fading in and out, while the flap and the shadow are still
-there. Checked on the pixels, in light and dark."""
+there. Checked on the pixels, in light and dark.
+
+#48 (mrjo118): with the Straight cards setting on, the board gets data-cards="straight" and the cards lose the tilt, the
+folded corner and the tape; under the pointer a soft grey shadow takes the place of the amber one and the card stays put.
+The pushpin of a pinned card and the tilt of the handwritten count stay."""
 import io
 import json
 import mimetypes
@@ -123,6 +127,64 @@ def main():
             duration = page.locator(".note-card .card-paper").first.evaluate("(e) => getComputedStyle(e).transitionDuration")
             assert set(duration.replace(" ", "").split(",")) == {"0s"}, duration
             context.close()
+
+            # Straight cards (#48): the setting comes in with the board data, the first card is pinned.
+            straight = {**data, "straightCards": True, "cards": [{**cards[0], "pinned": True}, *cards[1:]]}
+            for scheme in ("light", "dark"):
+                context = browser.new_context(viewport={"width": 1000, "height": 700}, color_scheme=scheme)
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("http://jotdrop.test/**", serve)
+                page.add_init_script(BRIDGE.replace("DATA", json.dumps(straight)))
+                page.goto("http://jotdrop.test/", wait_until="networkidle")
+                card = page.locator(".note-card.is-pinned").first
+                card.wait_for()
+                # No rotate override this time: the tilt has to be gone by itself.
+                page.add_style_tag(content="html, body { background: rgb(255, 0, 255) !important; }")
+                assert page.evaluate("document.documentElement.dataset.cards") == "straight"
+
+                def look():
+                    return card.evaluate("""(e) => {
+                      const paper = e.querySelector('.card-paper'), r = paper.getBoundingClientRect();
+                      return { rect: [r.left, r.top, r.right, r.bottom], rotate: getComputedStyle(paper).rotate, translate: getComputedStyle(paper).translate,
+                               tape: getComputedStyle(e.querySelector('.card-tape'), '::before').content,
+                               pin: getComputedStyle(e.querySelector('.card-pin[aria-pressed="true"]')).opacity,
+                               count: getComputedStyle(document.querySelector('.jd-count')).transform };
+                    }""")
+
+                def pixels(rect):
+                    left, _, right, bottom = rect
+                    shot = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+                    return {"corner": shot.getpixel((round(right) - 5, round(bottom) - 5)), "flap": shot.getpixel((round(right) - 11, round(bottom) - 11)),
+                            "left": shot.getpixel((round(left) + 5, round(bottom) - 5)), "under": shot.getpixel((round((left + right) / 2), round(bottom) + 2))}
+
+                page.mouse.move(990, 690)
+                page.wait_for_timeout(400)
+                rest = look()
+                assert rest["rotate"] == "none", (scheme, "no tilt", rest)
+                assert rest["tape"] == "none", (scheme, "no tape on a pinned card", rest)
+                assert rest["pin"] == "1", (scheme, "a pinned card keeps its pushpin", rest)
+                assert rest["count"] != "none", (scheme, "the handwritten count keeps its tilt", rest)
+                at_rest = pixels(rest["rect"])
+                # The bottom-right corner is drawn like the bottom-left one: no cut, no flap.
+                assert distance(at_rest["corner"], MAGENTA) > 60, (scheme, "the corner is paper, not cut off", at_rest)
+                assert distance(at_rest["corner"], at_rest["left"]) <= 6, (scheme, "the bottom-right corner looks like the bottom-left one", at_rest)
+                assert distance(at_rest["flap"], at_rest["left"]) <= 6, (scheme, "no flap", at_rest)
+                assert distance(at_rest["under"], MAGENTA) <= 6, (scheme, "no shadow at rest", at_rest)
+
+                card.hover()
+                page.wait_for_timeout(400)
+                lifted = look()
+                assert lifted["rect"] == rest["rect"] and lifted["translate"] == "none", (scheme, "the card stays put under the pointer", rest, lifted)
+                hovered = pixels(lifted["rect"])
+                assert distance(hovered["corner"], at_rest["left"]) <= 6, (scheme, "under the pointer the corner stays closed", hovered)
+                assert distance(hovered["under"], (244, 196, 88)) > 60 and hovered["under"][1] <= 20, (scheme, "no amber under the pointer", hovered)
+                assert distance(hovered["under"], MAGENTA) > 6, (scheme, "a grey shadow under the pointer", hovered)
+
+                assert not errors, errors
+                results[f"straight-{scheme}"] = {"corner": at_rest["corner"], "under": hovered["under"]}
+                context.close()
         finally:
             browser.close()
     print(results)

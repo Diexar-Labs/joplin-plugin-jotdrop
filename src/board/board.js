@@ -389,6 +389,8 @@ async function load() {
   applyTheme();
   state.cloud = data.cloud;
   renderCloudButton(data.cloud);
+  // Straight cards (#48) is only a look, so the cards are not rebuilt for it.
+  document.documentElement.dataset.cards = data.straightCards ? 'straight' : '';
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
   const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.boardFolder]);
   if (same === lastData && !freshOpen) return;

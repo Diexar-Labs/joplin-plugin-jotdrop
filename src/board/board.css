@@ -350,3 +350,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-dup-item h3 { margin: 0 0 4px; font-size: 1rem; }
 .jd-dup-item p { margin: 2px 0; }
 .jd-dup-compare { margin: 6px 0; max-height: 40vh; overflow: auto; }
+
+/* Straight cards (setting, #48): no tilt, no folded corner, no tape, and a soft grey shadow instead of the amber lift.
+   The card colours, the pushpin and the handwritten count stay as they are. */
+:root[data-cards="straight"] .note-card { border-radius: 10px; }
+:root[data-cards="straight"] :is(.card-paper, .card-cover-frame) { rotate: none; }
+:root[data-cards="straight"] .card-paper::before { clip-path: none; }
+:root[data-cards="straight"] .note-card.drop-target::before { rotate: none; clip-path: none; border-radius: 13px; }
+:root[data-cards="straight"] .card-paper::after,
+:root[data-cards="straight"] .note-card.is-pinned .card-tape::before { content: none; }
+:root[data-cards="straight"] .note-card:is(:hover, :focus-visible) :is(.card-paper, .card-cover-frame, .card-cover) { translate: none; }
+:root[data-cards="straight"] .note-card:is(:hover, :focus-visible) .card-paper { filter: none; }
+/* Only a real pointer gets the hover shadow, so it does not stay behind after a tap on a phone. */
+@media (hover: hover) { :root[data-cards="straight"] .note-card:hover .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .3)) drop-shadow(0 2px 6px rgb(0 0 0 / .15)); } }
+:root[data-cards="straight"] .note-card:focus-visible .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .3)) drop-shadow(0 2px 6px rgb(0 0 0 / .15)); }
+:root[data-cards="straight"].is-card-dragging .note-card .card-paper { filter: none; }
