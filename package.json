@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.12",
-    "tar": "^7.5.2",
+    "tar": "^8.1.4",
     "typescript": "^5.9.3"
   }
 }
