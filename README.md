@@ -68,6 +68,8 @@ Under **JotDrop** settings, **Notebook when opening the board** and **Tag when o
 
 **Show URLs, tags and attachments at the bottom of cards** is on by default. Turn it off under **JotDrop** settings to hide link, tag and file chips on cards; the notes and their attachments stay available when opened.
 
+**Straight cards** is off by default. Turn it on under **JotDrop** settings for cards without the tilt, the folded corner and the tape; a pinned card keeps its pushpin, and the card colours stay.
+
 Requires Joplin 3.5 or newer. On iPhone and iPad, Joplin only allows the plugins it recommends itself, so JotDrop is not available there.
 
 ## Features
