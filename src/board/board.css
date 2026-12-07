@@ -72,6 +72,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .note-card.is-dragging { opacity: .45; }
 /* The target border sits behind the paper, with its folded edge and tilt, rather than outlining the card's box. */
 .note-card.drop-target::before { content: ""; position: absolute; inset: -3px; z-index: -2; pointer-events: none; border-radius: 13px 13px 25px 13px; background: light-dark(#315fb4, #7daaff); rotate: var(--tilt, 0deg); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%); }
+/* The covered paper pivots at its top edge, 3px below the border's top edge. */
+.note-card.has-cover.drop-target::before { transform-origin: center 3px; }
 @media (hover: none) { .note-card { -webkit-touch-callout: none; user-select: none; } }
 /* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). */
 .note-card:is(:hover, :focus-visible) .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
@@ -79,7 +81,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .note-card.has-cover:is(:hover, :focus-visible) .card-cover-frame { translate: -2px -2px; }
 .note-card.has-cover:is(:hover, :focus-visible) .card-cover { translate: 2px 2px; }
 .is-card-dragging .note-card .card-paper { translate: none; filter: none; }
-.is-card-dragging .note-card :is(.card-cover-frame, .card-cover) { translate: none; }
+.is-card-dragging .note-card.has-cover :is(.card-cover-frame, .card-cover) { translate: none; }
 .card-tape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .note-card.is-pinned .card-tape::before { content: ""; position: absolute; top: -9px; left: 50%; width: 72px; height: 18px; translate: -50% 0; rotate: -4deg; background: color-mix(in srgb, var(--amber) 62%, transparent); }
 :is(.note-card, .swatch).note-red { --note: light-dark(#fbe5e4, #432d30); }
