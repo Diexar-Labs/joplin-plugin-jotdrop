@@ -8,7 +8,9 @@ there. Checked on the pixels, in light and dark.
 
 #48 (mrjo118): with the Straight cards setting on, the board gets data-cards="straight" and the cards lose the tilt, the
 folded corner and the tape; under the pointer a soft grey shadow takes the place of the amber one and the card stays put.
-The pushpin of a pinned card and the tilt of the handwritten count stay."""
+The pushpin of a pinned card and the tilt of the handwritten count stay.
+
+#48 (mrjo118, 7 Dec): on a touch screen neither look shows the hover state; keyboard focus still does."""
 import io
 import json
 import mimetypes
@@ -184,6 +186,60 @@ def main():
 
                 assert not errors, errors
                 results[f"straight-{scheme}"] = {"corner": at_rest["corner"], "under": hovered["under"]}
+                context.close()
+
+            # A touch screen (#48, mrjo118 on 7 Dec; Eric: every app reacts the same way, only the look may differ): a phone
+            # keeps :hover on the card it last touched, so the hover look is for a mouse only, for playful and straight cards
+            # alike, as in the web app. A brief long press that slides off, and :hover forced on the card through the DevTools
+            # protocol, leave the card as it was at rest; keyboard focus still shows the hover look.
+            for name, board in (("playful", data), ("straight", straight)):
+                context = browser.new_context(viewport={"width": 393, "height": 780}, has_touch=True, is_mobile=True)
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("http://jotdrop.test/**", serve)
+                page.add_init_script(BRIDGE.replace("DATA", json.dumps(board)))
+                page.goto("http://jotdrop.test/", wait_until="networkidle")
+                card = page.locator(".note-card").first
+                card.wait_for()
+                assert page.evaluate("matchMedia('(hover: none)').matches"), "the test screen has no hover, like a phone"
+
+                def paper():
+                    return card.evaluate("(e) => { const s = getComputedStyle(e.querySelector('.card-paper')); return { translate: s.translate, filter: s.filter }; }")
+
+                rest = paper()
+                assert rest["translate"] == "none", (name, rest)
+                card.evaluate("(e) => e.focus({ focusVisible: true })")
+                page.wait_for_timeout(400)
+                assert card.evaluate("(e) => e.matches(':focus-visible')"), (name, "the card has keyboard focus")
+                focused = paper()
+                if name == "playful":
+                    assert focused["translate"] == "-2px -2px" and "244, 196, 88" in focused["filter"], (name, "keyboard focus lifts the card", focused)
+                else:
+                    assert focused["translate"] == "none" and "drop-shadow" in focused["filter"] and "244, 196, 88" not in focused["filter"], (name, "keyboard focus shows the grey shadow", focused)
+                card.evaluate("(e) => e.blur()")
+                page.wait_for_timeout(400)
+
+                cdp = context.new_cdp_session(page)
+                box = card.bounding_box()
+                point = {"x": box["x"] + 40, "y": box["y"] + 20}
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+                page.wait_for_timeout(250)
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": point["x"] + 150, "y": point["y"]}]})
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+                page.wait_for_timeout(400)
+                pressed = paper()
+                cdp.send("DOM.enable")
+                cdp.send("CSS.enable")
+                node = cdp.send("DOM.querySelector", {"nodeId": cdp.send("DOM.getDocument")["root"]["nodeId"], "selector": ".note-card"})["nodeId"]
+                cdp.send("CSS.forcePseudoState", {"nodeId": node, "forcedPseudoClasses": ["hover"]})
+                page.wait_for_timeout(400)
+                hovered = paper()
+                for what, seen in (("a brief long press", pressed), ("a :hover that stays", hovered)):
+                    assert seen == rest, (name, what, rest, seen)
+
+                assert not errors, errors
+                results[f"touch-{name}"] = {"rest": rest["filter"], "hover": hovered["filter"], "focus": focused["filter"]}
                 context.close()
         finally:
             browser.close()
