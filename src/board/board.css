@@ -75,11 +75,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* The covered paper pivots at its top edge, 3px below the border's top edge. */
 .note-card.has-cover.drop-target::before { transform-origin: center 3px; }
 @media (hover: none) { .note-card { -webkit-touch-callout: none; user-select: none; } }
-/* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). */
-.note-card:is(:hover, :focus-visible) .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
-/* The cover frame follows the paper; the picture offsets that lift, so hover changes the crop rather than moving the image. */
-.note-card.has-cover:is(:hover, :focus-visible) .card-cover-frame { translate: -2px -2px; }
-.note-card.has-cover:is(:hover, :focus-visible) .card-cover { translate: 2px 2px; }
+/* A drop shadow rather than a box shadow: it takes the paper's shape, cut corner included (#109). Under the pointer only with
+   a mouse: a phone keeps :hover on the card it last touched, and straight cards already work that way (#48, as in the web
+   app). Keyboard focus lifts the card everywhere. */
+@media (hover: hover) {
+  .note-card:hover .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
+  /* The cover frame follows the paper; the picture offsets that lift, so hover changes the crop rather than moving the image. */
+  .note-card.has-cover:hover .card-cover-frame { translate: -2px -2px; }
+  .note-card.has-cover:hover .card-cover { translate: 2px 2px; }
+}
+.note-card:focus-visible .card-paper { translate: -2px -2px; filter: drop-shadow(5px 5px 0 var(--amber)); }
+.note-card.has-cover:focus-visible .card-cover-frame { translate: -2px -2px; }
+.note-card.has-cover:focus-visible .card-cover { translate: 2px 2px; }
 .is-card-dragging .note-card .card-paper { translate: none; filter: none; }
 .is-card-dragging .note-card.has-cover :is(.card-cover-frame, .card-cover) { translate: none; }
 .card-tape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
