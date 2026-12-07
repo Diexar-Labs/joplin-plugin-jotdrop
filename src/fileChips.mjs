@@ -1,8 +1,8 @@
 import kinds from './cloud-shared/filekinds.json' with { type: 'json' };
 
 // Attached files on a card, like the website, Obsidian and Android. No Joplin API in here, so it can be tested on its own.
-// A Joplin attachment is a resource, linked as [name](:/<id>) or ![name](:/<id>). Photos and sounds already show on the
-// card (cover and player); every other file shows as a chip with its name and size.
+// A Joplin attachment is a resource, linked as [name](:/<id>) or ![name](:/<id>). Photos show as covers;
+// audio shows as a player on native boards and as a file chip on Joplin Web.
 
 const RESOURCE_LINK = /!?\[([^\]]*)\]\(:\/([0-9a-fA-F]{32})[^)]*\)/g;
 
@@ -38,15 +38,18 @@ export function soundLinks(body) {
 }
 
 /**
- * The chip for a resource (fields id, title, mime, file_extension, size), or null for a photo or a sound.
+ * The chip for a resource (fields id, title, mime, file_extension, size), or null for a photo or a sound by default.
  * The name is the resource's file name, as Joplin shows it; the size only once the file is on this device.
  */
-export function fileChip(resource, linkText = '') {
+export function fileChip(resource, linkText = '', includeAudio = false) {
   const name = String(resource.title || linkText || `file.${resource.file_extension || 'bin'}`);
   const kind = fileKind(resource.file_extension ? `.${resource.file_extension}` : name);
   const mime = String(resource.mime || '');
-  if (kind === 'image' || kind === 'audio' || mime.startsWith('image/') || mime.startsWith('audio/')) return null;
-  return { id: String(resource.id), name, kind, size: Number(resource.size) > 0 ? Number(resource.size) : 0 };
+  const audio = mime.startsWith('audio/');
+  if (kind === 'image' || mime.startsWith('image/')) return null;
+  if ((kind === 'audio' || audio) && (!includeAudio || !audio)) return null;
+  return { id: String(resource.id), name, kind: audio ? 'audio' : kind, size: Number(resource.size) > 0 ? Number(resource.size) : 0,
+    ...(audio ? { audio: true } : {}) };
 }
 
 /** Like the website's file chips. */
