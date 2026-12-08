@@ -112,6 +112,11 @@ let compact = null;
 const COMPACT_QUERY = '(max-width: 599px), (max-height: 520px)';
 let noteCount = 0;
 let openMenu = null;
+// The audio player on a card draws its speed menu and, on the desktop, its volume slider itself, so the board cannot see
+// them (joplin #52). A player counts as open from a press on it until that press has done its job; the next press
+// outside it only closes it, as for our own menus.
+let openPlayer = null;
+let closingPlayer = false;
 let reloadTimer = 0;
 let columnsShown = 0;
 let lastData = '';
@@ -344,8 +349,9 @@ function scheduleReload(wait = 250) {
 }
 
 async function load() {
-  // A reload from the previous drop must not replace a card during the next long press.
-  if (pendingDrag || drag || openMenu) return scheduleReload(1000);
+  // A reload from the previous drop must not replace a card during the next long press, nor an audio player whose own menu
+  // is open (joplin #52): the board would lose track of it and swallow a later tap.
+  if (pendingDrag || drag || openMenu || openPlayer) return scheduleReload(1000);
   let data;
   try {
     data = await post({ type: 'load' });
@@ -354,7 +360,7 @@ async function load() {
     return;
   }
   // The press may have started while Joplin was preparing the response.
-  if (pendingDrag || drag || openMenu) return scheduleReload(1000);
+  if (pendingDrag || drag || openMenu || openPlayer) return scheduleReload(1000);
   openingCard = false;
   const freshOpen = !!els && data.freshOpenRevision !== appliedOpenRevision && !data.view;
   if (!els) {
@@ -585,6 +591,20 @@ function buildShell() {
     e.stopPropagation();
     e.preventDefault();
     closeMenu();
+  }, true);
+  // The same for the audio player's own menu and slider (joplin #52): a tap on a card would open it and stop the sound.
+  document.addEventListener('pointerdown', (e) => {
+    closingPlayer = !!openPlayer && !openPlayer.contains(e.target);
+    if (!closingPlayer) return;
+    openPlayer.blur();
+    openPlayer = null;
+  }, true);
+  document.addEventListener('click', (e) => {
+    if (!closingPlayer) return;
+    closingPlayer = false;
+    openPlayer = null;
+    e.stopPropagation();
+    e.preventDefault();
   }, true);
   setupDrag();
 }
@@ -1126,7 +1146,7 @@ function cardEl(c) {
         onclick: (e) => { e.stopPropagation(); update({ type: 'toggleTodo', id: c.id, done: !c.done }); } }, checkboxIcon(c.done)),
       h('h3', { text: c.title })));
   } else if (c.title) card.append(h('h3', { text: c.title }));
-  if (shownNote.audio && !webBoard) card.append(h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src: shownNote.audio }));
+  if (shownNote.audio && !webBoard) card.append(cardAudio(shownNote.audio));
   let preview;
   let filesEl;
   if (lines.length) {
@@ -1235,6 +1255,25 @@ function flushRemember() {
   rememberTimer = 0;
   lastRememberAt = performance.now();
   rememberBoardPosition();
+}
+
+function cardAudio(src) {
+  const audio = h('audio', { class: 'card-audio', controls: true, preload: 'metadata', src });
+  // The player keeps presses on its controls to itself: the board only sees it take the focus. Keyboard focus is left
+  // out, it opens nothing by itself.
+  audio.addEventListener('focus', () => { if (!audio.matches(':focus-visible')) openPlayer = audio; });
+  // Play, pause, a new speed or a seek mean the press did its job and nothing stays open. The player lets go of the focus
+  // then, so the next press on it takes the focus again and counts. A volume change leaves the desktop slider out;
+  // without a mouse there is no slider.
+  const done = () => {
+    if (openPlayer !== audio) return;
+    openPlayer = null;
+    audio.blur();
+  };
+  for (const type of ['play', 'ratechange', 'seeked', 'blur']) audio.addEventListener(type, done);
+  audio.addEventListener('pause', () => { if (!audio.ended) done(); });
+  audio.addEventListener('volumechange', () => { if (!matchMedia('(hover: hover)').matches) done(); });
+  return audio;
 }
 
 function openCard(id) {
@@ -1705,7 +1744,7 @@ function setupDrag() {
 
   const touchCard = (target) => {
     const el = target.closest?.('.note-card');
-    if (!el || !els.grid.contains(el) || openMenu || target.closest('.card-pin, .card-actions, input, select, textarea, audio')) return null;
+    if (!el || !els.grid.contains(el) || openMenu || closingPlayer || target.closest('.card-pin, .card-actions, input, select, textarea, audio')) return null;
     return state.cards.some((card) => card.id === el.dataset.id) ? el : null;
   };
   const touchById = (touches, id) => Array.from(touches).find((touch) => touch.identifier === id);
@@ -1719,7 +1758,7 @@ function setupDrag() {
     const el = e.target.closest('.note-card');
     // With a menu open a press outside it only closes the menu (its click, above): it does not pick the card up either.
     const control = e.target.closest('button, a, input, select, textarea, audio');
-    if (!el || openMenu || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
+    if (!el || openMenu || closingPlayer || e.button !== 0 || !e.isPrimary || (control && !control.matches('.file-chip, .link-chip'))) return;
     if (!state.cards.some((card) => card.id === el.dataset.id)) return;
     cancelPending();
     pendingDrag = { source: 'pointer', pointerId: e.pointerId, cardId: el.dataset.id, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, touch: e.pointerType !== 'mouse', timer: 0 };
