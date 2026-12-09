@@ -13,20 +13,24 @@ html, body { margin: 0; background: var(--page); color: var(--ink); font-family:
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* The title sits level with the first row of the filters, also when they wrap onto more rows (forum 51337, 23 Nov). */
+/* The filters share one row with the title only when they all fit on it. Otherwise they move under the title as a whole and
+   run across the full width from the left (#62; board.js sets is-stacked), so no empty space is left under the title, and
+   the title never floats between rows (forum 51337, 23 Nov). The search box and notebooks get a width, not a flex-basis,
+   so that the one-row width of the filters counts them at the size they really get. */
 .jd-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; margin-bottom: 10px; }
+.jd-top.is-stacked .jd-filters { justify-content: flex-start; }
 .jd-brand { display: flex; align-items: baseline; gap: 12px; }
 .jd-word { font-family: var(--heading); font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
 .jd-count { margin: 0; font-family: "Caveat", cursive; font-weight: 600; font-size: 1.3rem; color: var(--hand); transform: rotate(-2deg); }
-.jd-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 320px; justify-content: flex-end; }
+.jd-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
 .jd-search, .jd-folder { min-width: 0; padding: 7px 12px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface); }
-.jd-searchbox { position: relative; display: flex; flex: 1 1 200px; min-width: 0; max-width: 360px; }
+.jd-searchbox { position: relative; display: flex; flex: 1 1 auto; width: 200px; min-width: 0; max-width: 360px; }
 .jd-search { flex: 1 1 auto; width: 100%; padding-right: 34px; }
 /* The browser's own clear cross only shows with focus (forum 51337, 20 Nov): ours stays while there is text. */
 .jd-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .jd-search-clear { display: none; position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 1.3rem; line-height: 1; opacity: .8; }
 .jd-search-clear.is-shown { display: inline-flex; align-items: center; justify-content: center; }
-.jd-folder { flex: 0 1 220px; }
+.jd-folder { flex: 0 1 auto; width: 220px; }
 
 .jd-tags { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 14px; }
 /* One line of chips; what does not fit waits behind the "+N" button (board.js fitTags). */
@@ -222,6 +226,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .jd-filters .jd-chip.jd-tool, .jd-filters .jd-chip.jd-archive:not([aria-pressed="true"]) { display: none; }
   .jd-searchbox { flex: 1 1 110px; max-width: none; }
   .jd-folder { flex: 0 1 150px; }
+  /* Search, notebooks and "More" fit beside the title on a phone on its side, as before #62. */
+  .jd-filters { flex-basis: 320px; }
   .jd-tags:empty { display: none; }
   .jd-top { gap: 8px 12px; }
 }

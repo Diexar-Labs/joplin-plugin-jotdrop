@@ -575,6 +575,9 @@ function buildShell() {
     h('div', { class: 'jd-brand' }, h('span', { class: 'jd-word', text: 'JotDrop' }), count),
     h('div', { class: 'jd-filters' }, searchBox, folder, archive, draw, askChip, dupChip, cloud, tools));
   document.getElementById('jotdrop-root').replaceChildren(top, tags, buildComposer(), grid, more, toTop, toastEl);
+  // Filters that no longer fit beside the title wrap under it (board.css); there they start at the left (#62).
+  const [brand, filters] = top.children;
+  new ResizeObserver(() => top.classList.toggle('is-stacked', brand.offsetHeight > 0 && filters.offsetTop > brand.offsetTop)).observe(top);
   new ResizeObserver(() => { if (columnCount() !== columnsShown) renderGrid(); }).observe(grid);
   // A turned phone or a resized window changes how many tags fit on the one line.
   let tagsWidth = 0;
