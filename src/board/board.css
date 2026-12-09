@@ -380,6 +380,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :root[data-cards="straight"] .note-card:is(:hover, :focus-visible) :is(.card-paper, .card-cover-frame, .card-cover) { translate: none; }
 :root[data-cards="straight"] .note-card:is(:hover, :focus-visible) .card-paper { filter: none; }
 /* Only a real pointer gets the hover shadow, so it does not stay behind after a tap on a phone. */
-@media (hover: hover) { :root[data-cards="straight"] .note-card:hover .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .3)) drop-shadow(0 2px 6px rgb(0 0 0 / .15)); } }
-:root[data-cards="straight"] .note-card:focus-visible .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .3)) drop-shadow(0 2px 6px rgb(0 0 0 / .15)); }
+@media (hover: hover) { :root[data-cards="straight"] .note-card:hover .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .16)) drop-shadow(0 1px 3px rgb(0 0 0 / .07)); } }
+:root[data-cards="straight"] .note-card:focus-visible .card-paper { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .16)) drop-shadow(0 1px 3px rgb(0 0 0 / .07)); }
 :root[data-cards="straight"].is-card-dragging .note-card .card-paper { filter: none; }

@@ -132,6 +132,9 @@ def main():
 
             # Straight cards (#48): the setting comes in with the board data, the first card is pinned.
             straight = {**data, "straightCards": True, "cards": [{**cards[0], "pinned": True}, *cards[1:]]}
+            # Small and light (#48, mrjo118 on 9 Dec: the old one was too harsh and dark; Eric chose B): the same in the web app
+            # and Obsidian.
+            GREY = "drop-shadow(rgba(0, 0, 0, 0.16) 0px 1px 2px) drop-shadow(rgba(0, 0, 0, 0.07) 0px 1px 3px)"
             for scheme in ("light", "dark"):
                 context = browser.new_context(viewport={"width": 1000, "height": 700}, color_scheme=scheme)
                 page = context.new_page()
@@ -179,6 +182,8 @@ def main():
                 page.wait_for_timeout(400)
                 lifted = look()
                 assert lifted["rect"] == rest["rect"] and lifted["translate"] == "none", (scheme, "the card stays put under the pointer", rest, lifted)
+                shadow = card.evaluate("(e) => getComputedStyle(e.querySelector('.card-paper')).filter")
+                assert shadow == GREY, (scheme, "the small, light grey shadow under the pointer", shadow)
                 hovered = pixels(lifted["rect"])
                 assert distance(hovered["corner"], at_rest["left"]) <= 6, (scheme, "under the pointer the corner stays closed", hovered)
                 assert distance(hovered["under"], (244, 196, 88)) > 60 and hovered["under"][1] <= 20, (scheme, "no amber under the pointer", hovered)
@@ -216,7 +221,7 @@ def main():
                 if name == "playful":
                     assert focused["translate"] == "-2px -2px" and "244, 196, 88" in focused["filter"], (name, "keyboard focus lifts the card", focused)
                 else:
-                    assert focused["translate"] == "none" and "drop-shadow" in focused["filter"] and "244, 196, 88" not in focused["filter"], (name, "keyboard focus shows the grey shadow", focused)
+                    assert focused["translate"] == "none" and focused["filter"] == GREY, (name, "keyboard focus shows the grey shadow", focused)
                 card.evaluate("(e) => e.blur()")
                 page.wait_for_timeout(400)
 
