@@ -133,10 +133,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-table-more { margin: 2px 0 0; color: var(--muted); font-size: .85em; }
 .jd-task { display: flex; align-items: flex-start; gap: 4px; }
 .jd-task > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.compact-preview-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; margin-top: 6px; }
+/* The count line under the tasks (#41, like mrjo118's PR #43): small, grey, on the right, part of the card; it wraps. */
+.compact-preview-controls { padding-top: 6px; text-align: right; font-size: .85rem; line-height: 1.45; color: var(--muted); }
 .compact-preview-controls[hidden] { display: none; }
-.compact-preview-controls button { min-height: 32px; border: 0; border-radius: 6px; padding: 4px 6px; background: transparent; cursor: pointer; font-size: .85rem; }
-.compact-preview-controls button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
 .jd-check { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -3px 0 -3px -5px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .jd-check svg { display: block; width: 16px; height: 16px; }
 .jd-task.is-done span { text-decoration: line-through; color: var(--muted); }
