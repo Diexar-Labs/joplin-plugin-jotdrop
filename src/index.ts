@@ -524,6 +524,12 @@ async function pollChanges() {
 	if (changed) await notifyBoards();
 }
 
+function isMissingNoteError(error: unknown): boolean {
+	if (!error || typeof error !== 'object') return false;
+	const apiError = error as { httpCode?: number; message?: string };
+	return apiError.httpCode === 404 || apiError.message === 'Not Found' || apiError.message === 'Error: Not Found';
+}
+
 async function findBoardNoteId(): Promise<string | null> {
 	const stored = String(await joplin.settings.value('boardNoteId') || '');
 	const cached = stored || boardId || '';
@@ -539,10 +545,9 @@ async function findBoardNoteId(): Promise<string | null> {
 				}
 				if (!note.body) cachedUnverified = true;
 			}
-		} catch {
-			// The data API can fail temporarily on mobile. Search for a synced board, but do not
-			// discard a known board ID merely because both lookups miss during that failure.
-			cachedUnverified = true;
+		} catch (error) {
+			// A missing note may have been permanently deleted; other failures may be temporary.
+			cachedUnverified = !isMissingNoteError(error);
 		}
 	}
 	// A board that came in through sync, or a setting that was lost.
@@ -586,8 +591,29 @@ joplin.plugins.register({
 		platform = (await joplin.versionInfo()).platform;
 
 		await joplin.settings.registerSection('jotdrop', { label: 'JotDrop', iconName: 'fas fa-th-large' });
+		let settingFolders: any[] = [];
+		let settingTags: any[] = [];
+		try {
+			[settingFolders, settingTags] = await Promise.all([
+				allPages(['folders'], { fields: ['id', 'title', 'parent_id'] }),
+				allPages(['tags'], { fields: ['id', 'title'] }),
+			]);
+		} catch (error) {
+			console.warn('JotDrop: could not load notebook and tag setting lists', error);
+		}
 		await joplin.settings.registerSettings({
 			boardNoteId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: false, label: 'Board note' },
+			openAtStartup: { value: platform === 'desktop', type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Open the JotDrop board when Joplin starts', description: 'On Android this is off by default, since opening the board at start could land on top of a note you had just opened.' },
+			initialNotebookId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: true, isEnum: true, options: notebookSettingOptions(settingFolders), label: 'Notebook when opening the board', description: 'Applies to a fresh opening. Going back from a note keeps your filters. Restart Joplin to list newly added notebooks.' },
+			initialTagId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: true, isEnum: true, options: tagSettingOptions(settingTags), label: 'Tag when opening the board', description: 'Applies to a fresh opening and can be combined with the notebook. Restart Joplin to list newly added tags.' },
+			...(platform === 'mobile' ? {
+				showMobilePanel: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show the JotDrop plugin panel', description: 'Shows the board launcher behind the puzzle button on mobile. Restart Joplin after changing this setting.' },
+			} : {}),
+			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, tag and file chips. File chips however will stay visible when the body preview is 5 lines or less' },
+			straightCards: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Straight cards', description: 'No tilt, no folded corner and no tape on the cards. A pinned card keeps its pushpin.' },
+			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
+			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
+			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
 		});
 		try {
 			boardId = String(await joplin.settings.value('boardNoteId') || '') || null;
@@ -596,8 +622,6 @@ joplin.plugins.register({
 			boardId = null;
 		}
 
-		// Register the editor before loading the notebook and tag setting lists. A failed
-		// database request during plugin startup must not hide the mobile editor button.
 		await joplin.views.editors.register(VIEW_ID, {
 			onSetup: async (view) => {
 				views.add(view);
@@ -626,30 +650,6 @@ joplin.plugins.register({
 				boardId = noteId;
 				return true;
 			},
-		});
-
-		let settingFolders: any[] = [];
-		let settingTags: any[] = [];
-		try {
-			[settingFolders, settingTags] = await Promise.all([
-				allPages(['folders'], { fields: ['id', 'title', 'parent_id'] }),
-				allPages(['tags'], { fields: ['id', 'title'] }),
-			]);
-		} catch (error) {
-			console.warn('JotDrop: could not load notebook and tag setting lists', error);
-		}
-		await joplin.settings.registerSettings({
-			openAtStartup: { value: platform === 'desktop', type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Open the JotDrop board when Joplin starts', description: 'On Android this is off by default, since opening the board at start could land on top of a note you had just opened.' },
-			initialNotebookId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: true, isEnum: true, options: notebookSettingOptions(settingFolders), label: 'Notebook when opening the board', description: 'Applies to a fresh opening. Going back from a note keeps your filters. Restart Joplin to list newly added notebooks.' },
-			initialTagId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: true, isEnum: true, options: tagSettingOptions(settingTags), label: 'Tag when opening the board', description: 'Applies to a fresh opening and can be combined with the notebook. Restart Joplin to list newly added tags.' },
-			...(platform === 'mobile' ? {
-				showMobilePanel: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show the JotDrop plugin panel', description: 'Shows the board launcher behind the puzzle button on mobile. Restart Joplin after changing this setting.' },
-			} : {}),
-			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, tag and file chips. File chips however will stay visible when the body preview is 5 lines or less' },
-			straightCards: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Straight cards', description: 'No tilt, no folded corner and no tape on the cards. A pinned card keeps its pushpin.' },
-			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
-			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
-			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
 		});
 
 		await joplin.commands.register({

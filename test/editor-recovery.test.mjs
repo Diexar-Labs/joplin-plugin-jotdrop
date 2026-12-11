@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-test('mobile editor survives startup list failure and transient board lookup failure', async () => {
+test('mobile editor starts with settings ready and recovers from transient board lookup failures', async () => {
   const calls = [];
   const settings = new Map([['boardNoteId', 'board-note'], ['showMobilePanel', true], ['openAtStartup', false]]);
   let editorCallbacks;
@@ -16,7 +16,7 @@ test('mobile editor survives startup list failure and transient board lookup fai
   let folderReads = 0;
   let selectedNoteAvailable = true;
   let selectedNoteId = 'synced-board';
-  let boardNoteMode = 'throw';
+  let boardNoteMode = 'board';
   const firstFolderRead = new Promise((_resolve, reject) => { failFirstFolderRead = reject; });
   const emptyPage = { items: [], has_more: false };
   globalThis.__jotdropRecoveryTestApi = {
@@ -28,6 +28,12 @@ test('mobile editor survives startup list failure and transient board lookup fai
       if (path[0] === 'notes' && !path[1]) return emptyPage;
       if (path[0] === 'notes') {
         if (boardNoteMode === 'throw') throw new Error('Temporary board note lookup error');
+        if (boardNoteMode === 'not-found') {
+          const error = new Error('Missing note');
+          error.httpCode = 404;
+          throw error;
+        }
+        if (boardNoteMode === 'not-found-message') throw new Error('Not Found');
         return { id: path[1], body: boardNoteMode === 'board' ? '```jotdrop-board\nversion: 1\n```' : '', deleted_time: 0, parent_id: 'folder1' };
       }
       throw new Error(`Unexpected data request: ${path.join('/')}`);
@@ -35,14 +41,26 @@ test('mobile editor survives startup list failure and transient board lookup fai
     settings: {
       registerSection: async () => {},
       registerSettings: async (items) => { for (const [key, item] of Object.entries(items)) if (!settings.has(key)) settings.set(key, item.value); },
-      value: async (key) => settings.get(key),
+      value: async (key) => {
+        if (!settings.has(key)) throw new Error(`Unregistered setting: ${key}`);
+        return settings.get(key);
+      },
       setValue: async (key, value) => { settings.set(key, value); },
       globalValue: async () => 'en',
       onChange: async () => {},
     },
     views: {
       editors: {
-        register: async (_id, callbacks) => { calls.push('editor'); editorCallbacks = callbacks; },
+        register: async (_id, callbacks) => {
+          calls.push('editor');
+          editorCallbacks = callbacks;
+          for (const key of ['initialNotebookId', 'initialTagId', 'editedToTop']) {
+            assert.ok(settings.has(key), `${key} must be registered before the editor`);
+          }
+          await callbacks.onSetup('board-view');
+          const initialLoad = await editorMessage({ type: 'load' });
+          assert.ok(!initialLoad.error, initialLoad.error);
+        },
         setHtml: async () => {}, addScript: async () => {},
         onMessage: async (_view, callback) => { editorMessage = callback; },
         onUpdate: async () => {}, isVisible: async () => false,
@@ -79,16 +97,16 @@ test('mobile editor survives startup list failure and transient board lookup fai
   try {
     const starting = start();
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(calls, ['editor'], 'editor registration must not wait for folder or tag lists');
-    assert.equal(await editorCallbacks.onActivationCheck({ noteId: 'board-note' }), true);
+    assert.deepEqual(calls, [], 'settings must be registered before editor setup');
 
     failFirstFolderRead(new Error('Temporary folder list error'));
     await starting;
     assert.deepEqual(calls, ['editor', 'launcher']);
     assert.equal(settings.get('initialNotebookId'), '');
     assert.equal(settings.get('initialTagId'), '');
+    assert.equal(await editorCallbacks.onActivationCheck({ noteId: 'board-note' }), true);
 
-    await editorCallbacks.onSetup('board-view');
+    boardNoteMode = 'throw';
     const failedLoad = await editorMessage({ type: 'load' });
     assert.ok(failedLoad.error, 'the board data can still fail to load');
     assert.equal(settings.get('boardNoteId'), 'board-note', 'an unverified cached board must not be forgotten');
@@ -111,6 +129,13 @@ test('mobile editor survives startup list failure and transient board lookup fai
     boardNoteMode = 'board';
     await editorMessage({ type: 'load' });
     assert.equal(settings.get('boardNoteId'), 'synced-board', 'a verified in-memory ID is saved for the next startup');
+
+    for (const mode of ['not-found', 'not-found-message']) {
+      settings.set('boardNoteId', 'synced-board');
+      boardNoteMode = mode;
+      await editorMessage({ type: 'load' });
+      assert.equal(settings.get('boardNoteId'), '', 'a missing board note is forgotten so a new board can be created');
+    }
   } finally {
     globalThis.setInterval = originalSetInterval;
     console.warn = originalWarn;
