@@ -16,6 +16,10 @@ def main():
     bodies["todo"] = "To-do body"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
     bodies["article"] = "Long article sentence. " * 300 + "\n- [ ] A\n- [x] B\n- [ ] C"
+    # #54 (plan lagere kaarten): a table as the first block, text under it; and 30 short lines (#41: "…" behind the last).
+    bodies["table54"] = "| Feature | Description | Default | Note |\n|---|---|---|---|\n" + "\n".join(f"| Row {i} | Some text | Off | d |" for i in range(11)) + "\n\nText under the table.\nSecond line under it."
+    bodies["shortoverflow"] = "\n".join(f"Line {i + 1}" for i in range(30))
+    bodies["tablelate"] = "\n".join(f"Before {i + 1}" for i in range(7)) + "\n\n" + bodies["table54"].split("\n\n")[0]
     bodies["levels"] = "Intro\n- [ ] top\n\t- [ ] sub\n\t\t- [ ] deep\n\t\t\t- [ ] deeper\n- bullet"
     bodies["moving"] = "Before:\n- [ ] one\n- [ ] two\n- [x] done"
     # Attached files other than photos and sounds: up to three chips with name and size, then "+ N files".
@@ -82,12 +86,23 @@ def main():
             preview = card.locator(".note-preview")
             return {k: preview.get_attribute(f"data-{k}") for k in ["mode", "visible-tasks", "hidden-tasks", "checked-tasks"]}
 
-        # Like Keep: up to 10 open tasks at once, no More/Less, the rest behind "Open note - N more tasks".
+        # #41 (plan lagere kaarten): no button on a card; when there is more, one small line says so.
+        def sign(card):
+            line = card.locator(".compact-preview-controls")
+            return None if line.count() == 0 or line.evaluate("el=>el.hidden") else line.text_content()
+
+        def no_buttons(card):
+            return card.locator(".compact-preview-controls button, [data-preview-action]").count() == 0
+
+        def card_rows(card):
+            return card.locator(".note-preview > *").evaluate_all("els=>els.map(el=>el.textContent)")
+
+        # Like Keep: up to 10 open tasks at once, no More/Less, the rest counted in one small line: "+N more".
         for count in [1, 5, 6, 10, 11, 12, 100]:
             card = page.locator(f'[data-id="n{count}"]')
             assert state(card) == {"mode": "checklist", "visible-tasks": str(min(10, count)), "hidden-tasks": str(max(0, count - 10)), "checked-tasks": "0"}, (count, state(card))
-            assert card.locator('[data-preview-action="toggle"]').count() == 0
-            assert card.locator('[data-preview-action="open"]').count() == (1 if count > 10 else 0)
+            assert no_buttons(card), count
+            assert sign(card) == (f"+{count - 10} more" if count > 10 else None), (count, sign(card))
         assert state(page.locator('[data-id="n0"]'))["mode"] == "text"
         unchecked = page.locator('[data-id="n1"]').get_by_role("checkbox", name="task 1")
         assert unchecked.locator('svg[aria-hidden="true"] rect').count() == 1
@@ -108,16 +123,23 @@ def main():
         assert unchecked.evaluate("el => ({button: el.getBoundingClientRect().width, icon: el.querySelector('svg').getBoundingClientRect().width})") == {"button": 26, "icon": 16}
         todo = page.locator('[data-id="todo"]').get_by_role("checkbox", name="Mark to-do as done")
         assert todo.locator('svg rect').count() == 1 and todo.locator('svg path').count() == 0
-        # Ticking task 10 changes line 10; after a moment it joins "+ 1 checked item" and task 11 moves up.
+        # Ticking task 10 changes line 10; after a moment it joins the count ("+2 more (1 checked)") and task 11 moves up.
         card = page.locator('[data-id="n12"]')
         card.get_by_role("checkbox", name="task 10", exact=True).click()
         page.wait_for_function("id => messages.some(m=>m.type==='toggleTask'&&m.id===id&&m.line===9&&m.checked)", arg="n12")
         page.wait_for_timeout(700)
         assert state(card) == {"mode": "checklist", "visible-tasks": "10", "hidden-tasks": "1", "checked-tasks": "1"}, state(card)
-        assert card.locator('[data-preview-action="checked"]').text_content() == "+ 1 checked item"
+        assert sign(card) == "+2 more (1 checked)" and no_buttons(card), sign(card)
+        # The line is part of the card: a tap on it opens the note.
+        before = page.evaluate("messages.length")
+        card.locator(".compact-preview-controls").click()
+        page.wait_for_function("([n, id]) => messages.slice(n).some(m=>m.type==='open'&&m.id===id)", arg=[before, "n12"])
         assert card.get_by_role("checkbox", name="task 11", exact=True).count() == 1
         checked = page.locator('[data-id="checked"]')
         assert state(checked) == {"mode": "checklist", "visible-tasks": "8", "hidden-tasks": "0", "checked-tasks": "7"}, state(checked)
+        assert sign(checked) == "+ 7 checked items" and no_buttons(checked), sign(checked)
+        look = checked.locator(".compact-preview-controls").evaluate("el=>{const s=getComputedStyle(el);return {align:s.textAlign,pad:s.paddingTop,gap:Math.round(el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom),color:s.color,text:getComputedStyle(el.previousElementSibling).color}}")
+        assert look["align"] == "right" and look["pad"] == "6px" and look["gap"] == 0 and look["color"] != look["text"], look
         assert checked.get_by_role("checkbox", checked=True).count() == 0
         # Tasks and other text make a mixed card (JotDrop design kaarten-en-lijsten, part 5; like Joplin's welcome
         # note "4. Tips"): the note's own order, real boxes, a ticked task struck through in its place.
@@ -149,12 +171,28 @@ def main():
         tagged = page.locator('[data-id="tagged"]')
         assert state(tagged)["mode"] == "checklist" and tagged.get_by_role("checkbox").count() == 2, state(tagged)
         article = page.locator('[data-id="article"]')
-        # mrjo118's case: the text keeps the text card's room and the card says how many tasks are behind "Open note".
-        assert state(article) == {"mode": "mixed", "visible-tasks": "0", "hidden-tasks": "3", "checked-tasks": "0"}, state(article)
+        # mrjo118's case: the text keeps the text card's room and the card counts the tasks behind it, a ticked one as
+        # well (review point 1 of #43).
+        assert state(article) == {"mode": "mixed", "visible-tasks": "0", "hidden-tasks": "2", "checked-tasks": "1"}, state(article)
         assert article.get_by_role("checkbox").count() == 0
-        assert article.locator('[data-preview-action="open"]').text_content() == "Open note - 3 more tasks"
+        assert sign(article) == "+3 more (1 checked)" and no_buttons(article), sign(article)
+        # Text that does not fit ends in "…" behind its last line, also a short line; no other sign.
+        short = page.locator('[data-id="shortoverflow"]')
+        shown = card_rows(short)
+        assert 3 < len(shown) < 30 and shown[-1] == f"Line {len(shown)}…" and sign(short) is None and no_buttons(short), shown
+        # #54: the table first, whole, and the text under it; the same in a low window as in a tall one.
+        table54 = page.locator('[data-id="table54"]')
+        tall = card_rows(table54)
+        assert table54.locator(".jd-card-table").count() == 1 and tall[-1] == "Second line under it." and sign(table54) is None, tall
+        page.set_viewport_size({"width": 844, "height": 300})
+        page.wait_for_timeout(300)
+        assert card_rows(table54) == tall and sign(table54) is None, card_rows(table54)
+        page.set_viewport_size({"width": 1200, "height": 1000})
         intro = article.locator(".note-preview").text_content()
         assert intro.startswith("Long article sentence.") and intro.endswith("…"), intro[-60:]
+        # A table further down that does not fit goes whole, and a line with only "…" says so (plan R4).
+        late = page.locator('[data-id="tablelate"]')
+        assert late.locator(".jd-card-table").count() == 0 and card_rows(late)[-1] == "Before 7" and sign(late) == "…", (card_rows(late), sign(late))
         chips = page.locator('[data-id="files"] .file-chip')
         assert chips.count() == 3, chips.count()
         assert chips.nth(0).get_attribute("aria-label") == f"Open {pdf['name']}, 2.0 MiB", chips.nth(0).get_attribute("aria-label")

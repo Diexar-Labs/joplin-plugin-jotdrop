@@ -16,7 +16,7 @@ const COLOR_KEYS = ['default', 'red', 'orange', 'yellow', 'green', 'teal', 'blue
 const STRINGS = {
   en: {
     tableMore: (columns, rows) => [columns ? `+ ${columns} ${columns === 1 ? 'column' : 'columns'}` : '', rows ? `+ ${rows} ${rows === 1 ? 'row' : 'rows'}` : ''].filter(Boolean).join(' · '),
-    checkedItems: (n) => `+ ${n} checked ${n === 1 ? 'item' : 'items'}`, openNote: (n) => n ? `Open note - ${n} more ${n === 1 ? 'task' : 'tasks'}` : 'Open note',
+    checkedItems: (n) => `+ ${n} checked ${n === 1 ? 'item' : 'items'}`, moreTasks: (more, checked) => checked ? `+${more + checked} more (${checked} checked)` : `+${more} more`,
     search: 'Search your notes', searchIn: (n) => `Search ${n === 1 ? '1 note' : `${n} notes`}`, allNotebooks: 'All notebooks', allTags: 'All', takeNote: 'Take a note…', title: 'Title',
     clearSearch: 'Clear search', showMoreTags: (n) => `Show ${n} more ${n === 1 ? 'tag' : 'tags'}`, showFewerTags: 'Show fewer tags', fewerTags: 'Less', moreTagsOnCard: (names) => `More tags: ${names}`,
     todoCheck: 'Mark to-do as done', todoUncheck: 'Mark to-do as not done',
@@ -52,7 +52,7 @@ const STRINGS = {
   },
   nl: {
     tableMore: (columns, rows) => [columns ? `+ ${columns} ${columns === 1 ? 'kolom' : 'kolommen'}` : '', rows ? `+ ${rows} ${rows === 1 ? 'rij' : 'rijen'}` : ''].filter(Boolean).join(' · '),
-    checkedItems: (n) => `+ ${n} ${n === 1 ? 'afgevinkt item' : 'afgevinkte items'}`, openNote: (n) => n ? `Open notitie - nog ${n} ${n === 1 ? 'taak' : 'taken'}` : 'Open notitie',
+    checkedItems: (n) => `+ ${n} ${n === 1 ? 'afgevinkt item' : 'afgevinkte items'}`, moreTasks: (more, checked) => checked ? `+${more + checked} meer (${checked} afgevinkt)` : `+${more} meer`,
     search: 'Zoek in je notities', searchIn: (n) => `Zoek in ${n === 1 ? '1 notitie' : `${n} notities`}`, allNotebooks: 'Alle notitieboeken', allTags: 'Alles', takeNote: 'Maak een notitie…', title: 'Titel',
     clearSearch: 'Zoekopdracht wissen', showMoreTags: (n) => `Toon nog ${n} ${n === 1 ? 'label' : 'labels'}`, showFewerTags: 'Toon minder labels', fewerTags: 'Minder', moreTagsOnCard: (names) => `Meer labels: ${names}`,
     todoCheck: 'Taak als klaar markeren', todoUncheck: 'Taak als niet klaar markeren',
@@ -1165,8 +1165,8 @@ function cardEl(c) {
       render: (line) => line.table ? cardTable(document, line.table, { plain: cellPlain, more: t.tableMore })
         : !isTask(line) ? h('div', { class: `jd-line${line.level ? ` jd-level-${line.level}` : ''}`, text: line.text || ' ' })
         : task(c, line),
-      height: () => window.innerHeight,
-      openLabel: t.openNote, checkedLabel: t.checkedItems, open: () => openCard(c.id),
+      // "+3 more", "+ 3 checked items", or both in one line: "+5 more (3 checked)" (#41). A tap on it is a tap on the card.
+      countLabel: (more, checked) => more ? t.moreTasks(more, checked) : t.checkedItems(checked),
       changed: () => { if (filesEl) filesEl.hidden = !state.showCardDetails && previewBodyLines(preview) > MAX_FILE_CHIP_PREVIEW_LINES; },
     }));
   }
