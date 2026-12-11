@@ -524,18 +524,35 @@ async function pollChanges() {
 	if (changed) await notifyBoards();
 }
 
+function isMissingNoteError(error: unknown): boolean {
+	if (!error || typeof error !== 'object') return false;
+	const apiError = error as { httpCode?: number; message?: string };
+	return apiError.httpCode === 404 || apiError.message === 'Not Found' || apiError.message === 'Error: Not Found';
+}
+
 async function findBoardNoteId(): Promise<string | null> {
-	const cached = String(await joplin.settings.value('boardNoteId') || '');
+	const stored = String(await joplin.settings.value('boardNoteId') || '');
+	const cached = stored || boardId || '';
+	let cachedUnverified = false;
 	if (cached) {
 		try {
 			const note = await joplin.data.get(['notes', cached], { fields: ['id', 'body', 'deleted_time'] });
-			if (note && !note.deleted_time && isBoardBody(note.body)) { boardId = note.id; return note.id; }
-		} catch {
-			// Gone: look again below.
+			if (note && !note.deleted_time) {
+				if (isBoardBody(note.body)) {
+					boardId = note.id;
+					if (stored !== note.id) await joplin.settings.setValue('boardNoteId', note.id);
+					return note.id;
+				}
+				if (!note.body) cachedUnverified = true;
+			}
+		} catch (error) {
+			// A missing note may have been permanently deleted; other failures may be temporary.
+			cachedUnverified = !isMissingNoteError(error);
 		}
 	}
 	// A board that came in through sync, or a setting that was lost.
 	const found = (await allPages(['search'], { query: '"jotdrop-board"', type: 'note', fields: ['id', 'body'] })).find((note) => isBoardBody(note.body));
+	if (!found && cachedUnverified) { boardId = cached; return cached; }
 	boardId = found ? found.id : null;
 	await joplin.settings.setValue('boardNoteId', boardId || '');
 	return boardId;
@@ -574,10 +591,16 @@ joplin.plugins.register({
 		platform = (await joplin.versionInfo()).platform;
 
 		await joplin.settings.registerSection('jotdrop', { label: 'JotDrop', iconName: 'fas fa-th-large' });
-		const [settingFolders, settingTags] = await Promise.all([
-			allPages(['folders'], { fields: ['id', 'title', 'parent_id'] }),
-			allPages(['tags'], { fields: ['id', 'title'] }),
-		]);
+		let settingFolders: any[] = [];
+		let settingTags: any[] = [];
+		try {
+			[settingFolders, settingTags] = await Promise.all([
+				allPages(['folders'], { fields: ['id', 'title', 'parent_id'] }),
+				allPages(['tags'], { fields: ['id', 'title'] }),
+			]);
+		} catch (error) {
+			console.warn('JotDrop: could not load notebook and tag setting lists', error);
+		}
 		await joplin.settings.registerSettings({
 			boardNoteId: { value: '', type: SettingItemType.String, section: 'jotdrop', public: false, label: 'Board note' },
 			openAtStartup: { value: platform === 'desktop', type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Open the JotDrop board when Joplin starts', description: 'On Android this is off by default, since opening the board at start could land on top of a note you had just opened.' },
@@ -592,7 +615,12 @@ joplin.plugins.register({
 			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
 			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
 		});
-		boardId = String(await joplin.settings.value('boardNoteId') || '') || null;
+		try {
+			boardId = String(await joplin.settings.value('boardNoteId') || '') || null;
+		} catch (error) {
+			console.warn('JotDrop: could not read the board note setting', error);
+			boardId = null;
+		}
 
 		await joplin.views.editors.register(VIEW_ID, {
 			onSetup: async (view) => {
@@ -606,11 +634,21 @@ joplin.plugins.register({
 			onActivationCheck: async ({ noteId }) => {
 				// Joplin for Android shows the note's plain text until this answers, so the board answers from memory.
 				if (boardId && noteId === boardId) return true;
+				if (!noteId) return false;
+				let body: string | undefined;
 				try {
-					return isBoardBody((await joplin.data.get(['notes', noteId], { fields: ['body'] })).body);
-				} catch {
-					return false;
+					body = (await joplin.data.get(['notes', noteId], { fields: ['body'] })).body;
+				} catch { /* Try the workspace copy below. */ }
+				if (!body) {
+					// The workspace may have the body while the data API fails or returns an empty one.
+					try {
+						const selected = await joplin.workspace.selectedNote();
+						if (selected?.id === noteId) body = selected.body;
+					} catch { /* Neither note source is available. */ }
 				}
+				if (!isBoardBody(body)) return false;
+				boardId = noteId;
+				return true;
 			},
 		});
 
