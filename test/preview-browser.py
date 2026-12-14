@@ -137,7 +137,7 @@ def main():
         assert card.get_by_role("checkbox", name="task 11", exact=True).count() == 1
         checked = page.locator('[data-id="checked"]')
         assert state(checked) == {"mode": "checklist", "visible-tasks": "8", "hidden-tasks": "0", "checked-tasks": "7"}, state(checked)
-        assert sign(checked) == "+ 7 checked items" and no_buttons(checked), sign(checked)
+        assert sign(checked) == "+7 checked items" and no_buttons(checked), sign(checked)
         look = checked.locator(".compact-preview-controls").evaluate("el=>{const s=getComputedStyle(el);return {align:s.textAlign,pad:s.paddingTop,gap:Math.round(el.getBoundingClientRect().top-el.previousElementSibling.getBoundingClientRect().bottom),color:s.color,text:getComputedStyle(el.previousElementSibling).color}}")
         assert look["align"] == "right" and look["pad"] == "6px" and look["gap"] == 0 and look["color"] != look["text"], look
         assert checked.get_by_role("checkbox", checked=True).count() == 0
@@ -217,7 +217,7 @@ def main():
         assert table.locator(".jd-card-table tbody tr").nth(0).locator("td").all_text_contents() == ["Tea", "3", "Bar"]
         assert table.locator(".jd-card-table tbody tr").nth(1).locator("td").all_text_contents() == ["Milk | oat", "2", ""]
         assert table.locator(".jd-card-table thead th").nth(1).get_attribute("class") == "jd-align-right"
-        assert table.locator(".jd-table-more").text_content() == "+ 2 columns · + 1 row"
+        assert table.locator(".jd-table-more").text_content() == "+2 columns · +1 row"
         fit = table.locator(".jd-card-table").evaluate("el=>({box:el.clientWidth,scroll:el.scrollWidth})")
         assert fit["scroll"] <= fit["box"] + 1, fit
         one = page.locator('[data-id="onefile"]')
