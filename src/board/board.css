@@ -3,7 +3,7 @@
 @font-face { font-family: "Bricolage Grotesque"; font-weight: 200 800; font-display: swap; src: url("fonts/bricolage-grotesque.woff2") format("woff2"); }
 @font-face { font-family: "Caveat"; font-weight: 600; font-display: swap; src: url("fonts/caveat.woff2") format("woff2"); }
 
-:root { color-scheme: light dark; --page: light-dark(#fbf8f1, #0e1626); --surface: light-dark(#fff, #16213a); --ink: light-dark(#14213d, #fbf8f1); --muted: light-dark(#56607a, #b7bfd0); --line: light-dark(#e2d9c3, #2b3a5c); --accent: light-dark(#315fb4, #f4c458); --on-accent: light-dark(#fff, #14213d); --note: light-dark(#fff, #16213a); --amber: #f4c458; --edge: light-dark(#14213d, #d3d9e6); --hand: light-dark(#8a5a00, #f4c458); --heading: "Bricolage Grotesque", "Instrument Sans", -apple-system, "Segoe UI", sans-serif; }
+:root { color-scheme: light dark; --page: light-dark(#fbf8f1, #0e1626); --surface: light-dark(#fff, #16213a); --ink: light-dark(#14213d, #fbf8f1); --muted: light-dark(#56607a, #b7bfd0); --line: light-dark(#e2d9c3, #2b3a5c); --accent: light-dark(#315fb4, #f4c458); --on-accent: light-dark(#fff, #14213d); --note: light-dark(#fff, #16213a); --amber: #f4c458; --edge: light-dark(#14213d, #d3d9e6); --hand: light-dark(#8a5a00, #f4c458); --lift: light-dark(#f4c458, #6a5c3a); --chip-on: light-dark(#315fb4, #22325a); --chip-on-ink: light-dark(#fff, #f4c458); --heading: "Bricolage Grotesque", "Instrument Sans", -apple-system, "Segoe UI", sans-serif; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 html, body { margin: 0; background: var(--page); color: var(--ink); font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.45; }
@@ -40,12 +40,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-tags-toggle { flex: none; font-weight: 600; }
 .jd-tags-toggle[hidden] { display: none; }
 .jd-chip { padding: 3px 11px; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; font-size: .85rem; }
-.jd-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* Dark theme (#73, mrjo118): a chosen chip and the edge under a panel were solid yellow and stood out too much. In dark the chip takes the
+   web app's "selected" blue with yellow text and keeps its checkmark; the edge is the yellow mixed 40% into the page. Light is unchanged. */
+.jd-chip[aria-pressed="true"] { background: var(--chip-on); border-color: var(--chip-on); color: var(--chip-on-ink); font-weight: 600; }
 /* A tag longer than the row is cut with "…" (the full name is in its tooltip). Without this the one long chip wrapped to the
    second line and took every chip after it along behind "+N", and opened up it ran off the screen (forum 51337, 23 Nov). */
 .jd-tags-list > .jd-chip:not(.jd-paper-chip) { max-width: min(100%, 16em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.jd-compose { max-width: 600px; margin: 0 auto 22px; padding: 8px 14px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--amber); }
+.jd-compose { max-width: 600px; margin: 0 auto 22px; padding: 8px 14px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--lift); }
 .jd-compose input, .jd-compose textarea { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent; padding: 6px 0; resize: vertical; outline: none; }
 .jd-c-title { font-family: var(--heading); font-weight: 700; font-size: 1.05rem; }
 .jd-compose:not(.is-open) .jd-c-title, .jd-compose:not(.is-open) .jd-c-bar { display: none; }
@@ -188,7 +190,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-toast-undo { margin: -12px -8px -12px 4px; padding: 12px 8px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; cursor: pointer; pointer-events: auto; }
 .jd-toast:not(.is-shown) .jd-toast-undo { pointer-events: none; }
 .jd-restoring #jotdrop-root { visibility: hidden; }
-.jd-totop { position: fixed; right: 18px; bottom: 18px; z-index: 20; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--surface); box-shadow: 3px 3px 0 var(--amber); font-size: 1.3rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; translate: 0 10px; transition: opacity .2s ease, translate .2s ease; }
+.jd-totop { position: fixed; right: 18px; bottom: 18px; z-index: 20; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--surface); box-shadow: 3px 3px 0 var(--lift); font-size: 1.3rem; font-weight: 700; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; translate: 0 10px; transition: opacity .2s ease, translate .2s ease; }
 .jd-totop.is-shown { opacity: 1; pointer-events: auto; translate: 0 0; }
 @media (prefers-reduced-motion: reduce) { .card-paper, .card-cover-frame, .card-cover, .jd-toast, .jd-totop, .card-pin, .card-actions { transition: none; } }
 /* On a phone a card shows a Keep-sized peek of the note, not the whole note. */
@@ -242,7 +244,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Drawing (shared editor in cloud-shared/drawing-editor.mjs) over the board: the paper is always white, like the saved picture. */
 .jd-draw-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 12px; overflow: auto; background: color-mix(in srgb, var(--ink) 45%, transparent); }
-.jd-draw { width: min(100%, 760px); padding: 14px 16px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--amber); }
+.jd-draw { width: min(100%, 760px); padding: 14px 16px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--lift); }
 .jd-draw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .jd-draw-head h2 { margin: 0; font-family: var(--heading); font-size: 1.3rem; }
 .jd-draw-head-actions { display: flex; gap: 8px; }
@@ -277,7 +279,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-chip-count { margin-left: 2px; font-size: .75rem; opacity: .75; }
 /* As wide as "Take a note": its 600px plus its 2 x 14px padding, minus this panel's own padding; the border is the same
    (forum 51337 #52, 24 Nov). */
-.jd-paper-intro { position: relative; max-width: calc(600px + 28px - 40px); margin: 0 auto 22px; padding: 16px 20px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--amber); }
+.jd-paper-intro { position: relative; max-width: calc(600px + 28px - 40px); margin: 0 auto 22px; padding: 16px 20px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--lift); }
 .jd-paper-intro.is-tip { max-width: calc(600px + 28px - 60px); padding: 10px 44px 10px 16px; font-size: .9rem; }
 .jd-paper-intro-head { display: flex; align-items: center; gap: 8px; }
 .jd-paper-intro-head svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
@@ -306,7 +308,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Ask JotDrop (src/board/ask.js): a window over the board, like the drawing screen. A change shows + and - signs, never colour alone. */
 .jd-chip.jd-ask-chip svg, .jd-chip.jd-dup-chip svg { width: 16px; height: 16px; }
 .jd-ask-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 12px; overflow: auto; background: color-mix(in srgb, var(--ink) 45%, transparent); }
-.jd-ask { width: min(100%, 680px); box-sizing: border-box; padding: 14px 18px 16px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--amber); }
+.jd-ask { width: min(100%, 680px); box-sizing: border-box; padding: 14px 18px 16px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--lift); }
 .jd-ask-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .jd-ask-head h2 { margin: 0; font-family: var(--heading); font-size: 1.3rem; }
 .jd-ask-head-actions, .jd-ask-buttons, .jd-ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
