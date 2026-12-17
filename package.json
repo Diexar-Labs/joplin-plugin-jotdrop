@@ -20,6 +20,9 @@
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
+    "@codemirror/commands": "6.7.1",
+    "@codemirror/state": "6.4.1",
+    "@codemirror/view": "6.35.0",
     "esbuild": "^0.25.12",
     "tar": "^8.1.4",
     "typescript": "^5.9.3"

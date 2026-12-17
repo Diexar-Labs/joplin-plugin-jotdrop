@@ -11,6 +11,7 @@ import { fileChip, resourceLinks, soundLinks } from './fileChips.mjs';
 import { resourceBytesFromResponse } from './resourceData.mjs';
 import { createCoverCache } from './coverCache.mjs';
 import { aiFileKinds, registerAiSettings, setupAsk } from './ai';
+import { setupListEditor } from './listEditor';
 
 // JotDrop for Joplin. One special note is the board: when it is open, the JotDrop editor view
 // shows every other note as a Keep-style card. Colour, pin, archive and the card's place live in
@@ -612,8 +613,10 @@ joplin.plugins.register({
 			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, tag and file chips. File chips however will stay visible when the body preview is 5 lines or less' },
 			straightCards: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Straight cards', description: 'No tilt, no folded corner and no tape on the cards. A pinned card keeps its pushpin.' },
 			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
-			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note.' },
+			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note. The checklist tools in the Markdown editor do the same and show the checked items under a header you can fold.' },
+			listTools: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Checklist tools in the Markdown editor', description: 'Adds a handle to drag a task and a cross to delete it. Alt+Up and Alt+Down move the item with the cursor. Ticking a task also ticks the tasks under it.' },
 			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
+			foldedNotes: { value: [], type: SettingItemType.Array, section: 'jotdrop', public: false, label: 'Notes with folded checked items' },
 		});
 		try {
 			boardId = String(await joplin.settings.value('boardNoteId') || '') || null;
@@ -621,6 +624,8 @@ joplin.plugins.register({
 			console.warn('JotDrop: could not read the board note setting', error);
 			boardId = null;
 		}
+
+		await setupListEditor();
 
 		await joplin.views.editors.register(VIEW_ID, {
 			onSetup: async (view) => {

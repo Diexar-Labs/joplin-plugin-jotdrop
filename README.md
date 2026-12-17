@@ -70,6 +70,10 @@ Under **JotDrop** settings, **Notebook when opening the board** and **Tag when o
 
 **Straight cards** is off by default. Turn it on under **JotDrop** settings for cards without the tilt, the folded corner and the tape; a pinned card keeps its pushpin, and the card colours stay.
 
+**Checklist tools in the Markdown editor** is on by default. It adds a handle to drag a task and a cross to delete it in Joplin's Markdown editor. Turn it off under **JotDrop** settings to leave the editor as Joplin made it. A changed setting applies when you open the note again.
+
+**Move checked items to the bottom** is off by default. Turned on, a task you tick moves below the open tasks of its list, on the board and in the Markdown editor, and moves back up when you untick it. This changes the order of the lines in the note. When Joplin draws the boxes in the editor (Joplin's own setting **Markdown editor: Render markup in editor**), the ticked tasks also get a header such as **3 checked items** that folds them away, and a row **+ List item** adds a task at the end of the open ones.
+
 Requires Joplin 3.5 or newer. On iPhone and iPad, Joplin only allows the plugins it recommends itself, so JotDrop is not available there.
 
 ## Features
@@ -87,6 +91,7 @@ Requires Joplin 3.5 or newer. On iPhone and iPad, Joplin only allows the plugins
 
 - **Take a note.** A note bar at the top of the board, like in Keep.
 - **Tick checklists on the card.** ☐ becomes ☑, and your note is updated.
+- **Checklists in Joplin's Markdown editor.** A handle to drag a task, a cross to delete it, and Alt+Up and Alt+Down to move the item with the cursor. Ticking a task also ticks the tasks under it. On Joplin desktop, Joplin for Android and Joplin Web. [Settings above](#get-jotdrop-for-joplin).
 - **Reminders.** Pick later today, tomorrow, next week or your own moment. JotDrop uses Joplin's own to-do alarm, so the reminder also works without the board.
 - **Share by link.** Send someone a read-only copy of a note, or a shopping list they can tick off in their browser. Needs JotDrop Cloud on Joplin desktop. [More below](#share-a-note-by-link).
 - **Ask JotDrop**, an optional AI assistant with your own key, on Joplin desktop and Joplin for Android: ask about your notes, add to a list, make a note or summarize one. On the desktop it can also write out a voice memo, read a photo, or put a receipt in the Paper drawer. "This week" writes a short overview of your week, "Find duplicates" finds notes that look alike on your computer or phone without AI, and "Merge with AI" combines two of them. A change to a note waits until you apply it. [More below](#ask-jotdrop-ai-with-your-own-key).

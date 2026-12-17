@@ -35,6 +35,19 @@ for (const name of ['board', 'launcher']) {
 	});
 }
 
+// The lists in Joplin's own Markdown editor: a content script, which takes CodeMirror from Joplin. The shared layer asks
+// for the shared core as JotDrop's server serves it (/shared/...); here that is the copy next to it.
+await build({
+	entryPoints: [join(root, 'src/editor/listEditor.mjs')],
+	outfile: join(dist, 'listEditor.js'),
+	bundle: true,
+	format: 'cjs',
+	platform: 'browser',
+	target: 'es2020',
+	external: ['@codemirror/*'],
+	plugins: [{ name: 'shared-core', setup(to) { to.onResolve({ filter: /^\/shared\// }, (args) => ({ path: join(root, 'src/cloud-shared', args.path.slice('/shared/'.length)) })); } }],
+});
+
 // Mobile can inline CSS as text, which breaks relative font URLs, so the fonts travel inside the CSS.
 let css = readFileSync(join(root, 'src/board/board.css'), 'utf8');
 css = css.replace(/url\("fonts\/([\w-]+\.woff2)"\)/g, (_m, file) =>
