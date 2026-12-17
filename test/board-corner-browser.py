@@ -101,7 +101,9 @@ def main():
                 page.wait_for_timeout(400)
                 lifted = sample()
                 open_corner(lifted, "under the pointer the cut-off bit shows what lies under the card, not a painted corner")
-                assert distance(lifted["under"], (244, 196, 88)) <= 6, (scheme, "under the pointer the paper lies on the amber shadow", lifted)
+                # In dark the shadow is the quiet yellow of the panel edges (#73, mrjo118 on 17 Dec).
+                shadow = (244, 196, 88) if scheme == "light" else (106, 92, 58)
+                assert distance(lifted["under"], shadow) <= 6, (scheme, "under the pointer the paper lies on the amber shadow", lifted)
 
                 # Halfway out, and halfway in.
                 away()

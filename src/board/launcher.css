@@ -1,7 +1,12 @@
-/* Mobile launcher panel: a paper card with one clear button, in the board's paper-and-ink colours. */
-.jd-launch { box-sizing: border-box; min-height: 100vh; padding: 28px 20px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--joplin-background-color, #fbf8f1); }
-.jd-launch-card { position: relative; max-width: 420px; margin: 0 auto; padding: 26px 22px 24px; border: 1.5px solid #14213d; border-radius: 10px 10px 22px 10px; background: #fff4ca; color: #14213d; box-shadow: 4px 4px 0 #f4c458; }
+/* Mobile launcher panel: a paper card with one clear button, in the board's paper-and-ink colours. In dark (#73) it looks like
+   the board's own panels ("Take a note..."), with the quiet yellow edge, and the button has the board's main-button blue with
+   yellow text. launcher.js sets data-theme from Joplin's theme, as the board does. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+.jd-launch { box-sizing: border-box; min-height: 100vh; padding: 28px 20px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--joplin-background-color, light-dark(#fbf8f1, #0e1626)); }
+.jd-launch-card { position: relative; max-width: 420px; margin: 0 auto; padding: 26px 22px 24px; border: 1.5px solid light-dark(#14213d, #d3d9e6); border-radius: 10px 10px 22px 10px; background: light-dark(#fff4ca, #16213a); color: light-dark(#14213d, #fbf8f1); box-shadow: 4px 4px 0 light-dark(#f4c458, #6a5c3a); }
 .jd-launch-card::before { content: ""; position: absolute; top: -10px; left: 50%; width: 76px; height: 20px; translate: -50% 0; rotate: -4deg; background: rgb(244 196 88 / .7); }
 .jd-launch h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
 .jd-launch p { margin: 0 0 18px; font-size: 16px; line-height: 1.4; }
-#jd-open { width: 100%; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 10px; background: #14213d; color: #fbf8f1; font: 600 16px/1.2 -apple-system, "Segoe UI", Roboto, sans-serif; }
+#jd-open { width: 100%; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 10px; background: light-dark(#14213d, #22325a); color: light-dark(#fbf8f1, #f4c458); font: 600 16px/1.2 -apple-system, "Segoe UI", Roboto, sans-serif; }
