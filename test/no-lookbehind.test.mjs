@@ -26,6 +26,6 @@ test('no script in src/ has a lookbehind', () => {
 // dist/ is what the .jpl holds; it is there after `npm run build`.
 test('no script in the build has a lookbehind', { skip: !existsSync(join(root, 'dist/index.js')) && 'no build yet' }, () => {
   const files = scripts(join(root, 'dist'));
-  for (const file of ['dist/index.js', 'dist/board.js', 'dist/launcher.js']) assert.ok(files.includes(file), file);
+  for (const file of ['dist/index.js', 'dist/board.js', 'dist/launcher.js', 'dist/listEditor.js']) assert.ok(files.includes(file), file);
   assert.deepEqual(withLookbehind(files), []);
 });

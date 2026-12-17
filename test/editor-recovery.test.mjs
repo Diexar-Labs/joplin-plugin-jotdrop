@@ -73,6 +73,7 @@ test('mobile editor starts with settings ready and recovers from transient board
       },
     },
     commands: { register: async () => {} },
+    contentScripts: { onMessage: async () => {}, register: async () => {} },
     workspace: {
       onSyncComplete: async () => {},
       selectedNote: async () => selectedNoteAvailable ? { id: selectedNoteId, body: '```jotdrop-board\nversion: 1\n```' } : null,
@@ -86,7 +87,7 @@ test('mobile editor starts with settings ready and recovers from transient board
     plugins: [{ name: 'fake-api', setup(bundler) {
       bundler.onResolve({ filter: /^api(?:\/types)?$/ }, (args) => ({ path: args.path, namespace: 'fake-api' }));
       bundler.onLoad({ filter: /^api$/, namespace: 'fake-api' }, () => ({ contents: 'export default globalThis.__jotdropRecoveryTestApi' }));
-      bundler.onLoad({ filter: /^api\/types$/, namespace: 'fake-api' }, () => ({ contents: 'export const MenuItemLocation = {}; export const ModelType = {}; export const SettingItemType = { String: 1, Bool: 2 }; export const ToolbarButtonLocation = {}; export const ToastType = {};' }));
+      bundler.onLoad({ filter: /^api\/types$/, namespace: 'fake-api' }, () => ({ contents: 'export const MenuItemLocation = {}; export const ModelType = {}; export const SettingItemType = { String: 1, Bool: 2 }; export const ToolbarButtonLocation = {}; export const ToastType = {}; export const ContentScriptType = {};' }));
     } }],
   });
   await import(pathToFileURL(out).href);
