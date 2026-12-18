@@ -10,8 +10,29 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 LIST = "Groceries\n\n- [ ] milk\n- [ ] bread\n\t- [ ] rye\n- [ ] cheese\n- [x] tea\n- [x] jam"
 CODEMIRROR = "export * as state from '@codemirror/state'; export * as view from '@codemirror/view'; export * as commands from '@codemirror/commands';"
-OPEN = """async ({ script, text, given, readOnly, dark, indent, high }) => {
+OPEN = """async ({ script, text, given, readOnly, dark, indent, high, joplinBoxes }) => {
   const { state, view, commands } = CM, { EditorState, Facet, StateEffect } = state, { EditorView } = view, extensions = [];
+  // Joplin's own boxes ("Render markup in editor"): its widget and its rule for it (Joplin 3.7), in the font of its desktop editor.
+  class Box extends view.WidgetType {
+    constructor(checked) { super(); this.checked = checked; }
+    eq(other) { return other.checked === this.checked; }
+    toDOM() { const span = document.createElement('span'), input = document.createElement('input'); span.className = 'cm-ext-checkbox-toggle -depth-1'; input.type = 'checkbox'; input.checked = this.checked; span.append(input); return span; }
+  }
+  // Joplin also dims a ticked task, except on the line with the caret.
+  const boxes = !joplinBoxes ? [] : [
+    EditorView.decorations.of((one) => view.Decoration.set([...Array(one.state.doc.lines).keys()].flatMap((index) => {
+      const line = one.state.doc.line(index + 1), found = /^(\\s*)[-*] \\[([ x])\\]/.exec(line.text);
+      if (!found) return [];
+      const caret = one.state.doc.lineAt(one.state.selection.main.head).number === line.number;
+      return [...(found[2] === 'x' && !caret ? [view.Decoration.line({ class: 'cm-md-completed-item' }).range(line.from)] : []),
+        view.Decoration.replace({ widget: new Box(found[2] === 'x') }).range(line.from + found[1].length, line.from + found[0].length)];
+    }), true)),
+    EditorView.theme({
+      '& .cm-ext-checkbox-toggle > input': { fontSize: 'inherit', width: '1.1em', height: '1.1em', margin: '4px', verticalAlign: 'middle', transform: 'translateY(calc(-0.1em - 1px))' },
+      '& .cm-content': { fontFamily: 'Arial, sans-serif', fontSize: '15px', lineHeight: '1.55' },
+      '& .cm-md-completed-item': { opacity: '0.69' },
+    }),
+  ];
   const noteIdFacet = Facet.define({ combine: (values) => values[0] ?? '' }), setNoteIdEffect = StateEffect.define();
   const lock = new state.Compartment();
   window.setReadOnly = (value) => editor.dispatch({ effects: lock.reconfigure(EditorState.readOnly.of(value)) });
@@ -24,7 +45,7 @@ OPEN = """async ({ script, text, given, readOnly, dark, indent, high }) => {
   window.editor = new EditorView({ parent: document.body, state: EditorState.create({ doc: text, extensions: [
     commands.history(), view.keymap.of([...commands.defaultKeymap, ...commands.historyKeymap]), noteIdFacet.of('n1'), view.drawSelection(), lock.of(EditorState.readOnly.of(readOnly)), EditorView.lineWrapping,
     EditorView.theme({ '&': { height: high ? 'auto' : '400px', backgroundColor: dark ? 'rgb(29, 32, 36)' : 'rgb(255, 255, 255)', color: dark ? 'rgb(221, 221, 221)' : 'rgb(50, 55, 59)' }, '& .cm-scroller': { overflow: 'auto' }, '&:not(:has(> .cm-scroller > .cm-gutters)) .cm-line': { paddingLeft: '1px' } }, { dark }),
-    ...extensions, indent ? view.EditorView.decorations.of(view.Decoration.set([view.Decoration.line({ attributes: { style: indent } }).range(text.indexOf('- [ ] bread'))])) : [],
+    ...boxes, ...extensions, indent ? view.EditorView.decorations.of(view.Decoration.set([view.Decoration.line({ attributes: { style: indent } }).range(text.indexOf('- [ ] bread'))])) : [],
   ] }) });
 }"""
 STATE = """() => ({
@@ -54,8 +75,8 @@ def main():
             page.add_script_tag(content=codemirror)
             return page
 
-        def open_note(page, text=LIST, read_only=False, dark=False, indent=None, high=False, **given):
-            page.evaluate(OPEN, {"script": script, "text": text, "given": given, "readOnly": read_only, "dark": dark, "indent": indent, "high": high})
+        def open_note(page, text=LIST, read_only=False, dark=False, indent=None, high=False, joplin_boxes=False, **given):
+            page.evaluate(OPEN, {"script": script, "text": text, "given": given, "readOnly": read_only, "dark": dark, "indent": indent, "high": high, "joplinBoxes": joplin_boxes})
             page.wait_for_timeout(100)
 
         def row(page, word):
@@ -232,6 +253,79 @@ def main():
         open_note(page, dark=True)
         seen = drag(page, "milk", row(page, "cheese")["bottom"] - 4)
         assert seen["carry"]["ground"] == "rgb(29, 32, 36)", (seen["carry"], page.evaluate("() => [editor.dom, editor.scrollDOM].map((one) => getComputedStyle(one).backgroundColor)"))
+        assert not page.jd_errors, page.jd_errors
+
+        # With Joplin's boxes a task line is higher, all of it below the words: the frame of the dragged copy and of the
+        # place where it landed has as much room above the box as below it, and the handle in the middle. Issue #77.
+        def framed(word):
+            return page.evaluate("""(word) => {
+              const line = [...editor.contentDOM.querySelectorAll(':scope > .cm-line')].find((one) => one.textContent.includes(word)), rect = (one) => one.getBoundingClientRect();
+              const around = (outer, inner) => { if (!outer) return null; const o = rect(outer), box = rect(inner.querySelector('input') ?? inner), grip = inner.querySelector('.cm-jd-grip'), dots = getComputedStyle(grip, '::before');
+                return { top: o.top, height: o.height, above: box.top - o.top, below: o.bottom - box.bottom, box: box.top, handle: rect(grip).top + parseFloat(dots.top) + parseFloat(dots.height) / 2 - (o.top + o.bottom) / 2 }; };
+              const carry = document.querySelector('.cm-jd-carry');
+              return { line: around(line, line), carry: carry && around(carry, carry.querySelector('.cm-line')), frame: around(document.querySelector('.cm-jd-frame'), line) };
+            }""", word)
+
+        def centred(seen):
+            return abs(seen["above"] - seen["below"]) <= 1 and seen["above"] >= 5 and abs(seen["handle"]) <= 1.5
+
+        open_note(page, joplin_boxes=True)
+        # The handle of a ticked task looks like the others, though Joplin dims the rest of its line.
+        faint = page.evaluate("""() => Object.fromEntries(['milk', 'tea'].map((word) => {
+          const line = [...editor.contentDOM.querySelectorAll(':scope > .cm-line')].find((one) => one.textContent.includes(word));
+          let seen = 1; for (let one = line.querySelector('.cm-jd-grip'); one !== editor.dom; one = one.parentElement) seen *= +getComputedStyle(one).opacity;
+          return [word, { line: +getComputedStyle(line).opacity, handle: seen }];
+        }))""")
+        assert faint["tea"]["line"] == 0.69 and abs(faint["tea"]["handle"] - faint["milk"]["handle"]) < 0.01, faint
+        page.mouse.move(row(page, "tea")["grip"]["x"], row(page, "tea")["grip"]["y"])
+        page.wait_for_timeout(100)
+        hover = page.evaluate("() => +getComputedStyle([...editor.contentDOM.querySelectorAll(':scope > .cm-line')].find((one) => one.textContent.includes('tea')).querySelector('.cm-jd-grip')).opacity")
+        assert hover == 1, hover
+        page.mouse.move(1, 1)
+        line = framed("milk")["line"]
+        assert line["height"] > 25 and line["below"] - line["above"] > 3, line
+        grip = row(page, "milk")["grip"]
+        page.mouse.move(grip["x"], grip["y"])
+        page.mouse.down()
+        page.mouse.move(grip["x"], grip["y"] + 10, steps=4)
+        page.wait_for_timeout(150)
+        carry = framed("milk")["carry"]
+        # It stays where the pointer has it: the box of the copy is 10 px under the box of the line.
+        assert centred(carry) and abs(carry["box"] - line["box"] - 10) < 0.5, (carry, line)
+        page.mouse.move(grip["x"], row(page, "cheese")["bottom"] - 4, steps=8)
+        page.wait_for_timeout(250)
+        assert centred(framed("milk")["carry"]), framed("milk")
+        page.mouse.up()
+        page.wait_for_timeout(250)
+        assert text(page) == moved and centred(framed("milk")["frame"]), framed("milk")
+        # A note that starts with the list: the frame stays whole at the top of the editor, also with the pointer past it.
+        open_note(page, "- [ ] milk\n- [ ] bread\n- [ ] cheese", joplin_boxes=True)
+        grip = row(page, "milk")["grip"]
+        page.mouse.move(grip["x"], grip["y"])
+        page.mouse.down()
+        page.mouse.move(grip["x"], grip["y"] - 40, steps=8)
+        page.wait_for_timeout(250)
+        seen = page.evaluate("() => [document.querySelector('.cm-jd-carry').getBoundingClientRect().top, editor.scrollDOM.getBoundingClientRect().top]")
+        page.mouse.up()
+        page.wait_for_timeout(250)
+        assert seen[0] >= seen[1] - 0.5, seen
+        drag(page, "cheese", row(page, "milk")["top"] + 2, release=False)
+        page.mouse.up()
+        page.wait_for_timeout(250)
+        seen = framed("cheese")
+        assert text(page) == "- [ ] cheese\n- [ ] milk\n- [ ] bread" and centred(seen["frame"]), seen
+        assert seen["frame"]["top"] >= page.evaluate("() => editor.scrollDOM.getBoundingClientRect().top") - 0.5, seen
+        # Without Joplin's boxes the lines are as high as before, and the copy as high as its line.
+        open_note(page, boxes=False)
+        line = framed("milk")["line"]
+        grip = row(page, "milk")["grip"]
+        page.mouse.move(grip["x"], grip["y"])
+        page.mouse.down()
+        page.mouse.move(grip["x"], grip["y"] + 10, steps=4)
+        page.wait_for_timeout(150)
+        carry = framed("milk")["carry"]
+        page.mouse.up()
+        assert abs(carry["top"] - line["top"] - 10) < 0.5 and abs(carry["height"] - line["height"]) < 0.5, (carry, line)
         assert not page.jd_errors, page.jd_errors
 
         # A finger: on the handle it takes the item and the keyboard stays away, beside it nothing moves.
