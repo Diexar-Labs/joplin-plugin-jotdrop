@@ -206,8 +206,9 @@ export function joplinLists({ moveChecked, boxes, folded, noteId, setNoteIdEffec
       '& .cm-line.cm-md-completed-item > .cm-jd-grip': { opacity: String(0.45 / 0.69) },
       // No & in a rule inside @media: there it stands for the @media itself.
       '@media (hover: hover)': { '.cm-line.cm-md-completed-item > .cm-jd-grip:hover': { opacity: '1' } },
-      // Windows draws a transparent border in its high contrast themes.
-      '@media (forced-colors: active)': { '&.cm-editor .cm-scroller .cm-line.cm-jd-shift': { borderColor: 'Canvas' } },
+      // Windows draws a transparent border in its high contrast themes. As strong as the rule for the border above, and
+      // after it.
+      '@media (forced-colors: active)': { '.cm-scroller .cm-content .cm-line.cm-jd-shift': { borderColor: 'Canvas' } },
       // A dragged item has the ground of the editor, whatever Joplin's theme. A stronger rule than the layer's own: when
       // this script loads a second time in a page, the layer's rules come last.
       '& .cm-scroller, & .cm-scroller .cm-jd-carry': { backgroundColor: 'inherit' },
@@ -227,7 +228,12 @@ export default (context) => ({
   plugin: async (control) => {
     // Joplin's old editor (CodeMirror 5) keeps its lists as they are.
     if (!control.cm6) return;
-    const given = await context.postMessage({ type: 'load' });
+    // The plugin registers this script before it listens (src/listEditor.ts): until it does, Joplin answers nothing.
+    let given = await context.postMessage({ type: 'load' });
+    for (let asked = 1; given == null && asked < 10; asked++) {
+      await new Promise((done) => setTimeout(done, 100));
+      given = await context.postMessage({ type: 'load' });
+    }
     if (!given?.lists) return;
     const { noteIdFacet, setNoteIdEffect } = control.joplinExtensions;
     control.addExtension(joplinLists({

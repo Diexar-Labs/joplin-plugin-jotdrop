@@ -177,6 +177,21 @@ test('off in the settings, or in the old editor, Joplin keeps its lists as they 
   await loaded.exports.default({ postMessage: () => assert.fail('asked') }).plugin({ cm6: null });
 });
 
+test('until the plugin listens, the script asks again', async () => {
+  const open = async (answers) => {
+    const extensions = [];
+    let asked = 0;
+    await loaded.exports.default({ postMessage: async () => answers[asked++] }).plugin({
+      cm6: {}, editor: { state: EditorState.create({ extensions: noteIdFacet.of('n1') }) }, joplinExtensions: { noteIdFacet, setNoteIdEffect }, addExtension: (extension) => extensions.push(extension),
+    });
+    return [asked, extensions.length];
+  };
+  // Joplin answers nothing while no one listens; null counts as nothing too.
+  assert.deepEqual(await open([undefined, null, { lists: true, moveChecked: true, boxes: true, folded: [] }]), [3, 1]);
+  // No one ever: it stops asking, and Joplin keeps its lists as they are.
+  assert.deepEqual(await open([]), [10, 0]);
+});
+
 // The plugin's side (src/listEditor.ts), with a made-up Joplin.
 const scratch = mkdtempSync(join(root, 'node_modules/.list-editor-test-'));
 after(() => { rmSync(scratch, { recursive: true, force: true }); delete globalThis.__jotdropListTestApi; });
@@ -199,8 +214,8 @@ test('the plugin gives the settings, keeps the folded notes and says what went a
     } }],
   });
   await (await import(`file://${outfile.replace(/\\/g, '/').replace(/^(?!\/)/, '/')}`)).setupListEditor();
-  // Someone must be there to answer before the script can ask.
-  assert.deepEqual(calls, ['onMessage jotdropLists', 'register codeMirrorPlugin jotdropLists ./listEditor.js']);
+  // The script first: Joplin warns about a listener for a script it does not know yet.
+  assert.deepEqual(calls, ['register codeMirrorPlugin jotdropLists ./listEditor.js', 'onMessage jotdropLists']);
   assert.deepEqual(await answer({ type: 'load' }), { lists: true, moveChecked: false, boxes: true, folded: [] });
 
   for (let index = 0; index < 305; index++) await answer({ type: 'fold', id: `n${index}`, folded: true });

@@ -29,6 +29,8 @@ async function answer(message: any) {
 }
 
 export async function setupListEditor() {
-	await joplin.contentScripts.onMessage(SCRIPT_ID, answer);
+	// The script first: Joplin warns about a listener for a script it does not know yet. The script asks again while
+	// no one answers.
 	await joplin.contentScripts.register(ContentScriptType.CodeMirrorPlugin, SCRIPT_ID, './listEditor.js');
+	await joplin.contentScripts.onMessage(SCRIPT_ID, answer);
 }
