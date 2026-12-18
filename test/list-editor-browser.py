@@ -255,6 +255,19 @@ def main():
         assert seen["carry"]["ground"] == "rgb(29, 32, 36)", (seen["carry"], page.evaluate("() => [editor.dom, editor.scrollDOM].map((one) => getComputedStyle(one).backgroundColor)"))
         assert not page.jd_errors, page.jd_errors
 
+        # The room for the handle is a transparent border, which Windows draws in its high contrast themes: there it has
+        # the ground of the page. Anywhere else it stays transparent.
+        room = """() => { const probe = document.createElement('i'); probe.style.cssText = 'forced-color-adjust: none; color: Canvas'; document.body.append(probe);
+          const seen = { room: getComputedStyle(editor.contentDOM.querySelector(':scope > .cm-line.cm-jd-shift')).borderInlineStartColor, ground: getComputedStyle(probe).color };
+          probe.remove(); return seen; }"""
+        page.emulate_media(forced_colors="active")
+        open_note(page)
+        seen = page.evaluate(room)
+        assert seen["room"] == seen["ground"], seen
+        page.emulate_media(forced_colors="none")
+        open_note(page)
+        assert page.evaluate(room)["room"] == "rgba(0, 0, 0, 0)", page.evaluate(room)
+
         # With Joplin's boxes a task line is higher, all of it below the words: the frame of the dragged copy and of the
         # place where it landed has as much room above the box as below it, and the handle in the middle. Issue #77.
         def framed(word):
