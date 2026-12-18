@@ -201,12 +201,25 @@ export function joplinLists({ moveChecked, boxes, folded, noteId, setNoteIdEffec
       '&.cm-editor .cm-scroller .cm-line.cm-jd-shift': { paddingInlineStart: '0', borderInlineStart: 'var(--jd-grip-room) solid transparent' },
       '&.cm-editor .cm-scroller .cm-line.cm-jd-task': { paddingInlineEnd: 'var(--jd-cross-room)' },
       '&.cm-editor .cm-line .cm-jd-grip': { insetInlineStart: 'calc(-1 * var(--jd-grip-room))' },
+      // Joplin dims a ticked task, all of its line (0.69 in Joplin 3.7), except the line with the caret. Its handle stays as
+      // the handles of the other tasks are; under the pointer it gets as strong as the line lets it.
+      '& .cm-line.cm-md-completed-item > .cm-jd-grip': { opacity: String(0.45 / 0.69) },
+      // No & in a rule inside @media: there it stands for the @media itself.
+      '@media (hover: hover)': { '.cm-line.cm-md-completed-item > .cm-jd-grip:hover': { opacity: '1' } },
       // Windows draws a transparent border in its high contrast themes.
       '@media (forced-colors: active)': { '&.cm-editor .cm-scroller .cm-line.cm-jd-shift': { borderColor: 'Canvas' } },
       // A dragged item has the ground of the editor, whatever Joplin's theme. A stronger rule than the layer's own: when
       // this script loads a second time in a page, the layer's rules come last.
       '& .cm-scroller, & .cm-scroller .cm-jd-carry': { backgroundColor: 'inherit' },
     }),
+    // Joplin's box makes a task line higher, all of it below the words, so the box touches the top of the frame. The frame
+    // of a dragged task, and of the place where it landed, reaches 4px higher (on the desktop that is as far above the box
+    // as below it, on Android a little less); the lines in it stay where they are. Never above the top of the text, where
+    // the editor would cut it off: the copy goes no higher than that, the frame reaches less far.
+    boxes ? EditorView.theme({
+      '& .cm-scroller .cm-jd-carry': { marginTop: '-4px', paddingTop: '4px', transform: 'translate(var(--jd-x, 0px), max(var(--jd-y, 0px), 4px))' },
+      '& .cm-scroller .cm-jd-frame': { marginTop: 'calc(-1 * min(4px, var(--jd-y, 0px)))', height: 'calc(var(--jd-h, 0px) + min(4px, var(--jd-y, 0px)))' },
+    }) : [],
   ];
 }
 
