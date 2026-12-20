@@ -149,6 +149,15 @@ def main():
         page.mouse.click(bread["right"] - 60, (bread["top"] + bread["bottom"]) / 2)
         seen = page.evaluate(STATE)
         assert ["bread" in line["text"] for line in seen["lines"] if line["cross"]] == [True], seen
+        # Held in the empty part of the line with the caret, a finger on a phone selects what stands behind the words.
+        # Nothing stands there: not the cross, and not the room CodeMirror keeps for a caret next to it. The editor put such
+        # a selection back to the caret under the finger, and Android's menu (Paste, Select all) went away. Issue #82.
+        after = page.evaluate("""() => {
+          const line = [...editor.contentDOM.querySelectorAll(':scope > .cm-line')].find((one) => one.querySelector('.cm-jd-cross')), kids = [...line.childNodes];
+          const words = kids.findLastIndex((kid) => kid.nodeType === 3 || (kid.contentEditable !== 'false' && kid.textContent));
+          return kids.slice(words + 1).filter((kid) => kid.nodeName !== 'BR').map((kid) => `${kid.nodeName}.${kid.className}`);
+        }""")
+        assert after == [], after
         cross = row(page, "bread")["cross"]
         page.mouse.click(cross["x"], cross["y"])
         seen = page.evaluate(STATE)
@@ -194,6 +203,31 @@ def main():
         found.append(caret())
         assert [word for word, _ in found] == ["bread", "breads", "bread", "breads", "breads", "rye", "breads", "x", "milk"], found
         assert all(abs(off) <= 1 for _, off in found), found
+
+        # The cross stands at the start of its line (#82) and is drawn at the end. End, Shift+End, and a mouse that selects
+        # as far as the cross reach the end of the words, not the start of the line; and the item stays.
+        def upto():
+            return page.evaluate("() => { const { doc, selection: { main } } = editor.state, line = doc.lineAt(main.head); return [doc.sliceString(main.from, main.to), doc.sliceString(line.from, main.head)]; }")
+
+        open_note(page)
+        behind("rye")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("End")
+        found = [upto()]
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Shift+End")
+        found.append(upto())
+        milk = row(page, "milk")
+        page.mouse.click(milk["start"] + 2, (milk["top"] + milk["bottom"]) / 2)
+        cross = row(page, "milk")["cross"]
+        page.mouse.move(milk["start"] + 2, cross["y"])
+        page.mouse.down()
+        page.mouse.move(cross["x"], cross["y"], steps=6)
+        page.mouse.up()
+        found.append(upto()[1])
+        assert found == [["", "\t- [ ] rye"], ["ye", "\t- [ ] rye"], "- [ ] milk"] and text(page) == LIST, (found, text(page))
 
         # A click right behind the box goes to the words; the arrow keys do get at the box.
         def before():
