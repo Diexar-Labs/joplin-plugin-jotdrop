@@ -151,7 +151,7 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, hideCardImages: false, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
@@ -399,10 +399,10 @@ async function load() {
   // Straight cards (#48) is only a look, so the cards are not rebuilt for it.
   document.documentElement.dataset.cards = data.straightCards ? 'straight' : '';
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.hideCardImages, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, hideCardImages: !!data.hideCardImages, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
 }
@@ -1128,6 +1128,7 @@ function previewBodyLines(preview) {
 
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
+  const visibleImage = !state.hideCardImages && shownNote.image;
   const webBoard = location.protocol === 'about:' && !desktopBoard();
   const body = webBoard ? (shownNote.audioLinks || []).reduce((text, link) => text.replace(link, ''), shownNote.body || '') : shownNote.body;
   const lines = previewLines(body, c.title, Infinity, Infinity);
@@ -1135,12 +1136,12 @@ function cardEl(c) {
   const hosts = new Set();
   const urls = noteUrls(body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
-  const untitled = !c.title && !shownNote.image;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${shownNote.image ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  const untitled = !c.title && !visibleImage;
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${visibleImage ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
-  if (shownNote.image) card.append(cover(shownNote.image));
+  if (visibleImage) card.append(cover(visibleImage));
   // A to-do made in Joplin keeps its box in front of the title (forum 51337, 20 Nov).
   // A note that only got a reminder from this board (it turns into a to-do behind the scenes) stays a plain card.
   if (c.isTodo && !c.madeTodo && c.title) {
@@ -1176,7 +1177,7 @@ function cardEl(c) {
     filesEl.hidden = !state.showCardDetails && Boolean(preview);
     card.append(filesEl);
   }
-  if (!c.title && !lines.length && !shownNote.image && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
+  if (!c.title && !lines.length && !visibleImage && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);
   if (c.isTodo && c.due) card.append(dueBadge(c));

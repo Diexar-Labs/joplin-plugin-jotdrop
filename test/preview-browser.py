@@ -16,6 +16,11 @@ def main():
     bodies["todo"] = "To-do body"
     bodies["tagged"] = "- [ ] milk\n- [ ] bread\n\n#groceries"
     bodies["article"] = "Long article sentence. " * 300 + "\n- [ ] A\n- [x] B\n- [ ] C"
+    bodies["mixedTaskMore"] = "Intro\n" + "\n".join(f"- [ ] open {i}" for i in range(12))
+    bodies["mixedTaskChecked"] = "Intro\n" + "\n".join(f"- [ ] open {i}" for i in range(10)) + "\n" + "\n".join(f"- [x] done {i}" for i in range(3))
+    bodies["mixedTaskBoth"] = bodies["mixedTaskMore"] + "\n- [x] done 1\n- [x] done 2"
+    bodies["mixedTextEnd"] = "\n".join(f"- [ ] open {i}" for i in range(10)) + "\nLast text line\n- [ ] hidden open\n- [x] hidden done"
+    bodies["photo"] = ""
     # #54 (plan lagere kaarten): a table as the first block, text under it; and 30 short lines (#41: "…" behind the last).
     bodies["table54"] = "| Feature | Description | Default | Note |\n|---|---|---|---|\n" + "\n".join(f"| Row {i} | Some text | Off | d |" for i in range(11)) + "\n\nText under the table.\nSecond line under it."
     bodies["shortoverflow"] = "\n".join(f"Line {i + 1}" for i in range(30))
@@ -34,9 +39,11 @@ def main():
              "onefile": [{"id": "5" * 32, "name": "scan.pdf", "kind": "pdf", "size": 40000}],
              "n5": [pdf], "n6": [pdf], "wrapped": [pdf]}
     cards = [{"id": key, "title": key, "color": "default", "tags": [], "pinned": False, "archived": False, "updated": 1, "rank": 1000 - i, "folderId": "f", "isTodo": key == "todo", "done": False} for i, key in enumerate(bodies)]
+    next(card for card in cards if card["id"] == "photo")["title"] = ""
     bridge = """
       window.data = DATA; window.bodies = BODIES; window.messages = [];
-      const preview = id => ({id, body:bodies[id], updated:data.cards.find(c=>c.id===id).updated, files:FILES[id]||[]});
+      const preview = id => ({id, body:bodies[id], updated:data.cards.find(c=>c.id===id).updated, files:FILES[id]||[],
+        image:id==='photo' ? {id:'photo-image', url:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'} : null});
       window.webviewApi = {
         onMessage(cb) { window.changed = () => cb({message:{type:'changed'}}); },
         async postMessage(m) {
@@ -171,11 +178,18 @@ def main():
         tagged = page.locator('[data-id="tagged"]')
         assert state(tagged)["mode"] == "checklist" and tagged.get_by_role("checkbox").count() == 2, state(tagged)
         article = page.locator('[data-id="article"]')
-        # mrjo118's case: the text keeps the text card's room and the card counts the tasks behind it, a ticked one as
-        # well (review point 1 of #43).
+        # Text at the visible end gets an inline ellipsis, including when hidden tasks have a count.
         assert state(article) == {"mode": "mixed", "visible-tasks": "0", "hidden-tasks": "2", "checked-tasks": "1"}, state(article)
         assert article.get_by_role("checkbox").count() == 0
-        assert sign(article) == "+3 more (1 checked)" and no_buttons(article), sign(article)
+        assert sign(article) is None and no_buttons(article), sign(article)
+        text_end = page.locator('[data-id="mixedTextEnd"]')
+        assert state(text_end) == {"mode": "mixed", "visible-tasks": "10", "hidden-tasks": "1", "checked-tasks": "1"}, state(text_end)
+        assert card_rows(text_end)[-1] == "Last text line…" and sign(text_end) is None, (card_rows(text_end), sign(text_end))
+        # A task at the visible end puts the appropriate count on a separate line.
+        for key, hidden, checked_count, expected in [("mixedTaskMore", "2", "0", "+2 more"), ("mixedTaskChecked", "0", "3", "+3 checked items"), ("mixedTaskBoth", "2", "2", "+4 more (2 checked)")]:
+            item = page.locator(f'[data-id="{key}"]')
+            assert state(item) == {"mode": "mixed", "visible-tasks": "10", "hidden-tasks": hidden, "checked-tasks": checked_count}, (key, state(item))
+            assert item.locator(".note-preview > *").last.get_attribute("class").startswith("jd-task") and sign(item) == expected, (key, card_rows(item), sign(item))
         # Text that does not fit ends in "…" behind its last line, also a short line; no other sign.
         short = page.locator('[data-id="shortoverflow"]')
         shown = card_rows(short)
@@ -260,6 +274,15 @@ def main():
         assert not page.locator('[data-id="n5"] .jd-tagchip:not(.jd-drawerchip)').count()
         assert not page.locator('[data-id="onefile"] .link-chip').count()
         assert page.locator('[data-id="n5"] .jd-drawerchip').is_visible()
+        photo = page.locator('[data-id="photo"]')
+        assert photo.locator(".card-cover").count() == 1 and "has-cover" in photo.get_attribute("class")
+        page.evaluate("() => { data.hideCardImages = true; window.changed(); }")
+        page.wait_for_function("() => !document.querySelector('[data-id=photo] .card-cover')")
+        assert "has-cover" not in photo.get_attribute("class") and "jd-untitled" in photo.get_attribute("class")
+        assert photo.locator(".jd-muted").count() == 1
+        page.evaluate("() => { data.hideCardImages = false; window.changed(); }")
+        page.wait_for_function("() => !!document.querySelector('[data-id=photo] .card-cover')")
+        assert "has-cover" in photo.get_attribute("class") and photo.locator(".jd-muted").count() == 0
 
         # When the last visible task folds into the checked summary, the card becomes shorter.
         # The viewport stays put on both the document scroller and the desktop board scroller.

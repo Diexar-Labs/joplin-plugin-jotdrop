@@ -252,7 +252,7 @@ async function loadBoard() {
 	const cards = notes
 		.filter((note) => note.id !== boardId && readUserData(note.user_data).board !== true)
 		.map((note) => toMeta(note, tags.get(note.id) || [], editedToTop));
-	return { cards, scroll: boardScroll, view: boardView, freshOpenRevision, initialNotebookId, initialTag, folders, drawers, paperTipClosed: !!await joplin.settings.value('paperTipClosed'), showCardDetails: !!await joplin.settings.value('showCardDetails'), straightCards: !!await joplin.settings.value('straightCards'), platform, boardFolder: await boardFolderId(), locale: String(await joplin.settings.globalValue('locale') || 'en'), cloud: platform === 'desktop' ? await cloudStatus() : null };
+	return { cards, scroll: boardScroll, view: boardView, freshOpenRevision, initialNotebookId, initialTag, folders, drawers, paperTipClosed: !!await joplin.settings.value('paperTipClosed'), showCardDetails: !!await joplin.settings.value('showCardDetails'), hideCardImages: !!await joplin.settings.value('hideCardImages'), straightCards: !!await joplin.settings.value('straightCards'), platform, boardFolder: await boardFolderId(), locale: String(await joplin.settings.globalValue('locale') || 'en'), cloud: platform === 'desktop' ? await cloudStatus() : null };
 }
 
 // Joplin's own full-text index, so a search also finds text in cards the board has not fetched.
@@ -611,6 +611,7 @@ joplin.plugins.register({
 				showMobilePanel: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show the JotDrop plugin panel', description: 'Shows the board launcher behind the puzzle button on mobile. Restart Joplin after changing this setting.' },
 			} : {}),
 			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, tag and file chips. File chips however will stay visible when the body preview is 5 lines or less' },
+			hideCardImages: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Hide images on cards', description: 'Hides image covers on the board. Images stay in the notes.' },
 			straightCards: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Straight cards', description: 'No tilt, no folded corner and no tape on the cards. A pinned card keeps its pushpin.' },
 			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
 			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note. The checklist tools in the Markdown editor do the same and show the checked items under a header you can fold.' },
@@ -681,7 +682,7 @@ joplin.plugins.register({
 		}
 
 		await joplin.workspace.onSyncComplete(async () => notifyBoards());
-		await joplin.settings.onChange(async (event) => { if (event.keys.some((key) => key === 'editedToTop' || key === 'showCardDetails' || key === 'straightCards')) await notifyBoards(); });
+		await joplin.settings.onChange(async (event) => { if (event.keys.some((key) => key === 'editedToTop' || key === 'showCardDetails' || key === 'hideCardImages' || key === 'straightCards')) await notifyBoards(); });
 		setInterval(() => { pollChanges().catch(() => { cursor = null; }); }, 3000);
 		await registerAiSettings();
 		if (platform === 'desktop') {
