@@ -612,7 +612,6 @@ joplin.plugins.register({
 			} : {}),
 			showCardDetails: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show URLs, tags and attachments at the bottom of cards', description: 'When off, hides URL, tag and file chips. File chips however will stay visible when the body preview is 5 lines or less' },
 			showCardImages: { value: true, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Show images on cards', description: 'Shows image covers on the board.' },
-			hideCardImages: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Previous card image setting' },
 			straightCards: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Straight cards', description: 'No tilt, no folded corner and no tape on the cards. A pinned card keeps its pushpin.' },
 			editedToTop: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move a note to the top of the board when you edit it', description: 'Ticking a checkbox or setting a reminder on the board leaves the card where it is. Pinned notes stay pinned.' },
 			moveChecked: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: true, label: 'Move checked items to the bottom', description: 'When you tick a task on the board, it moves below the open tasks in its list. Unticking moves it back up. This changes the order of the lines in the note. The checklist tools in the Markdown editor do the same and show the checked items under a header you can fold.' },
@@ -620,11 +619,6 @@ joplin.plugins.register({
 			paperTipClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Paper drawer tip closed' },
 			foldedNotes: { value: [], type: SettingItemType.Array, section: 'jotdrop', public: false, label: 'Notes with folded checked items' },
 		});
-		// Carry over an existing choice to hide covers, then clear the old setting so later changes are respected.
-		if (await joplin.settings.value('hideCardImages')) {
-			await joplin.settings.setValue('showCardImages', false);
-			await joplin.settings.setValue('hideCardImages', false);
-		}
 		try {
 			boardId = String(await joplin.settings.value('boardNoteId') || '') || null;
 		} catch (error) {
