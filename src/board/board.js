@@ -151,7 +151,7 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, hideCardImages: false, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, showCardImages: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
@@ -399,10 +399,10 @@ async function load() {
   // Straight cards (#48) is only a look, so the cards are not rebuilt for it.
   document.documentElement.dataset.cards = data.straightCards ? 'straight' : '';
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.hideCardImages, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.showCardImages, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, hideCardImages: !!data.hideCardImages, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, showCardImages: data.showCardImages !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
 }
@@ -1128,7 +1128,7 @@ function previewBodyLines(preview) {
 
 function cardEl(c) {
   const shownNote = previews.get(c.id) || { body: '', image: null };
-  const visibleImage = !state.hideCardImages && shownNote.image;
+  const visibleImage = state.showCardImages && shownNote.image;
   const webBoard = location.protocol === 'about:' && !desktopBoard();
   const body = webBoard ? (shownNote.audioLinks || []).reduce((text, link) => text.replace(link, ''), shownNote.body || '') : shownNote.body;
   const lines = previewLines(body, c.title, Infinity, Infinity);

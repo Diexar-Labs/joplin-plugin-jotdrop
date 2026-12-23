@@ -276,11 +276,11 @@ def main():
         assert page.locator('[data-id="n5"] .jd-drawerchip').is_visible()
         photo = page.locator('[data-id="photo"]')
         assert photo.locator(".card-cover").count() == 1 and "has-cover" in photo.get_attribute("class")
-        page.evaluate("() => { data.hideCardImages = true; window.changed(); }")
+        page.evaluate("() => { data.showCardImages = false; window.changed(); }")
         page.wait_for_function("() => !document.querySelector('[data-id=photo] .card-cover')")
         assert "has-cover" not in photo.get_attribute("class") and "jd-untitled" in photo.get_attribute("class")
         assert photo.locator(".jd-muted").count() == 1
-        page.evaluate("() => { data.hideCardImages = false; window.changed(); }")
+        page.evaluate("() => { data.showCardImages = true; window.changed(); }")
         page.wait_for_function("() => !!document.querySelector('[data-id=photo] .card-cover')")
         assert "has-cover" in photo.get_attribute("class") and photo.locator(".jd-muted").count() == 0
 
