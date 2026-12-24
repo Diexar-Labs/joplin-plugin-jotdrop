@@ -68,6 +68,8 @@ Under **JotDrop** settings, **Notebook when opening the board** and **Tag when o
 
 **Show URLs, tags and attachments at the bottom of cards** is on by default. Turn it off under **JotDrop** settings to hide link, tag and file chips on cards; the notes and their attachments stay available when opened.
 
+**Show images on cards** is on by default. Turn it off under **JotDrop** settings to hide the photo or drawing at the top of a card; the picture stays in the note.
+
 **Straight cards** is off by default. Turn it on under **JotDrop** settings for cards without the tilt, the folded corner and the tape; a pinned card keeps its pushpin, and the card colours stay.
 
 **Checklist tools in the Markdown editor** is on by default. It adds a handle to drag a task and a cross to delete it in Joplin's Markdown editor. Turn it off under **JotDrop** settings to leave the editor as Joplin made it. A changed setting applies when you open the note again.
