@@ -21,7 +21,7 @@ const STRINGS = {
     clearSearch: 'Clear search', showMoreTags: (n) => `Show ${n} more ${n === 1 ? 'tag' : 'tags'}`, showFewerTags: 'Show fewer tags', fewerTags: 'Less', moreTagsOnCard: (names) => `More tags: ${names}`,
     todoCheck: 'Mark to-do as done', todoUncheck: 'Mark to-do as not done',
     close: 'Close', savesTo: 'Saves to', pinned: 'Pinned', others: 'Others', pin: 'Pin', unpin: 'Unpin', color: 'Color',
-    noNotes: 'No notes yet. Take your first note above.', noMatch: 'No notes match.', empty: 'Empty note',
+    noNotes: 'No notes yet. Take your first note above.', noMatch: 'No notes match.', empty: 'Empty note', image: 'Image',
     changed: 'This checklist changed in the meantime. The board shows the latest version again.', failed: 'That did not work. Please try again.',
     saved: 'Note saved', due: 'Due', overdue: 'Overdue', notes: (n) => (n === 1 ? '1 note' : `${n} notes`),
     cloudOff: 'JotDrop Cloud', cloudOn: '✓ Cloud', cloudProblem: '⚠ Cloud', cloudTitle: 'Bring in notes from the JotDrop app',
@@ -57,7 +57,7 @@ const STRINGS = {
     clearSearch: 'Zoekopdracht wissen', showMoreTags: (n) => `Toon nog ${n} ${n === 1 ? 'label' : 'labels'}`, showFewerTags: 'Toon minder labels', fewerTags: 'Minder', moreTagsOnCard: (names) => `Meer labels: ${names}`,
     todoCheck: 'Taak als klaar markeren', todoUncheck: 'Taak als niet klaar markeren',
     close: 'Sluiten', savesTo: 'Komt in', pinned: 'Vastgezet', others: 'Overige', pin: 'Vastzetten', unpin: 'Losmaken', color: 'Kleur',
-    noNotes: 'Nog geen notities. Maak hierboven je eerste notitie.', noMatch: 'Geen notities gevonden.', empty: 'Lege notitie',
+    noNotes: 'Nog geen notities. Maak hierboven je eerste notitie.', noMatch: 'Geen notities gevonden.', empty: 'Lege notitie', image: 'Afbeelding',
     changed: 'Deze checklist is intussen veranderd. Het bord toont weer de nieuwste versie.', failed: 'Dat lukte niet. Probeer het nog eens.',
     saved: 'Notitie bewaard', due: 'Klaar op', overdue: 'Te laat', notes: (n) => (n === 1 ? '1 notitie' : `${n} notities`),
     cloudOff: 'JotDrop Cloud', cloudOn: '✓ Cloud', cloudProblem: '⚠ Cloud', cloudTitle: 'Notities uit de JotDrop-app binnenhalen',
@@ -1137,7 +1137,9 @@ function cardEl(c) {
   const urls = noteUrls(body).filter((url) => !hosts.has(urlHost(url)) && hosts.add(urlHost(url))).slice(0, 3);
   // Without a title or a photo the card starts with the note's text, which has to keep clear of the pin (forum 51337 #57).
   const untitled = !c.title && !visibleImage;
-  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${visibleImage ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || t.empty },
+  // With images off, a note that has only a photo is not an empty note.
+  const nameless = shownNote.image ? t.image : t.empty;
+  const card = h('article', { class: `note-card note-${c.color}${c.pinned ? ' is-pinned' : ''}${visibleImage ? ' has-cover' : ''}${untitled ? ' jd-untitled' : ''}`, tabindex: 0, 'data-id': c.id, 'aria-label': c.title || nameless },
     h('span', { class: 'card-paper', 'aria-hidden': 'true' }),
     h('span', { class: 'card-tape', 'aria-hidden': 'true' }));
   card.style.setProperty('--tilt', tiltFor(c.id));
@@ -1177,7 +1179,7 @@ function cardEl(c) {
     filesEl.hidden = !state.showCardDetails && Boolean(preview);
     card.append(filesEl);
   }
-  if (!c.title && !lines.length && !visibleImage && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: t.empty }));
+  if (!c.title && !lines.length && !visibleImage && !shownNote.audio && !files.length) card.append(h('p', { class: 'jd-muted', text: nameless }));
   const expires = expiresEl(c);
   if (expires) card.append(expires);
   if (c.isTodo && c.due) card.append(dueBadge(c));

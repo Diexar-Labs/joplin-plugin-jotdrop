@@ -279,7 +279,7 @@ def main():
         page.evaluate("() => { data.showCardImages = false; window.changed(); }")
         page.wait_for_function("() => !document.querySelector('[data-id=photo] .card-cover')")
         assert "has-cover" not in photo.get_attribute("class") and "jd-untitled" in photo.get_attribute("class")
-        assert photo.locator(".jd-muted").count() == 1
+        assert photo.locator(".jd-muted").all_inner_texts() == ["Image"], "a note with only a photo is not an empty note"
         page.evaluate("() => { data.showCardImages = true; window.changed(); }")
         page.wait_for_function("() => !!document.querySelector('[data-id=photo] .card-cover')")
         assert "has-cover" in photo.get_attribute("class") and photo.locator(".jd-muted").count() == 0
