@@ -52,7 +52,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .jd-compose { max-width: 600px; margin: 0 auto 22px; padding: 8px 14px; border: 1.5px solid var(--edge); border-radius: 10px 10px 18px 10px; background: var(--surface); box-shadow: 4px 4px 0 var(--lift); }
 .jd-compose input, .jd-compose textarea { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent; padding: 6px 0; resize: vertical; outline: none; }
 .jd-c-title { font-family: var(--heading); font-weight: 700; font-size: 1.05rem; }
-.jd-compose:not(.is-open) .jd-c-title, .jd-compose:not(.is-open) .jd-c-bar { display: none; }
+.jd-compose:not(.is-open) :is(.jd-c-title, .jd-c-bar, .jd-c-formats, .jd-c-options) { display: none; }
+.jd-c-formats, .jd-c-options { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; }
+.jd-c-format { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 32px; height: 32px; padding: 0 7px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; font-size: .9rem; }
+.jd-c-format svg, .jd-c-option svg { width: 16px; height: 16px; flex: none; fill: currentColor; }
+@media (hover: hover) { .jd-c-format:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
+/* On: a line under the button as well, not only a shade. */
+.jd-c-format[aria-pressed="true"] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 -3px 0 currentColor; }
+.jd-compose .jd-c-option { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border-color: color-mix(in srgb, currentColor 25%, transparent); }
+.jd-c-option span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-compose .jd-c-option.is-chosen { border-color: currentColor; background: transparent; color: inherit; font-weight: 600; }
+.jd-c-remove { padding: 0 2px; border: 0; background: transparent; cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.jd-compose .file-chip { cursor: default; }
+.jd-compose[class*="note-"]:not(.note-default) { background: var(--note); }
+.jd-compose[class*="note-"]:not(.note-default) ::placeholder { color: var(--muted); }
 .jd-c-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
 .jd-c-where { color: var(--muted); font-size: .8rem; }
 .jd-c-save { padding: 5px 14px; border: 1.5px solid var(--edge); border-radius: 8px; background: transparent; font-weight: 600; cursor: pointer; }
@@ -99,16 +112,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .is-card-dragging .note-card.has-cover :is(.card-cover-frame, .card-cover) { translate: none; }
 .card-tape { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .note-card.is-pinned .card-tape::before { content: ""; position: absolute; top: -9px; left: 50%; width: 72px; height: 18px; translate: -50% 0; rotate: -4deg; background: color-mix(in srgb, var(--amber) 62%, transparent); }
-:is(.note-card, .swatch).note-red { --note: light-dark(#fbe5e4, #432d30); }
-:is(.note-card, .swatch).note-orange { --note: light-dark(#fcebd9, #433526); }
-:is(.note-card, .swatch).note-yellow { --note: light-dark(#fff4ca, #403b25); }
-:is(.note-card, .swatch).note-green { --note: light-dark(#fce0bd, #584320); }
-:is(.note-card, .swatch).note-teal { --note: light-dark(#c6d3e0, #334758); }
-:is(.note-card, .swatch).note-blue { --note: light-dark(#e1edf9, #29384a); }
-:is(.note-card, .swatch).note-purple { --note: light-dark(#ece4f7, #362f45); }
-:is(.note-card, .swatch).note-pink { --note: light-dark(#f7e3ee, #422d3c); }
-:is(.note-card, .swatch).note-brown { --note: light-dark(#eee4da, #3c352e); }
-:is(.note-card, .swatch).note-gray { --note: light-dark(#e8ebef, #33383f); }
+:is(.note-card, .swatch, .jd-compose).note-red { --note: light-dark(#fbe5e4, #432d30); }
+:is(.note-card, .swatch, .jd-compose).note-orange { --note: light-dark(#fcebd9, #433526); }
+:is(.note-card, .swatch, .jd-compose).note-yellow { --note: light-dark(#fff4ca, #403b25); }
+:is(.note-card, .swatch, .jd-compose).note-green { --note: light-dark(#fce0bd, #584320); }
+:is(.note-card, .swatch, .jd-compose).note-teal { --note: light-dark(#c6d3e0, #334758); }
+:is(.note-card, .swatch, .jd-compose).note-blue { --note: light-dark(#e1edf9, #29384a); }
+:is(.note-card, .swatch, .jd-compose).note-purple { --note: light-dark(#ece4f7, #362f45); }
+:is(.note-card, .swatch, .jd-compose).note-pink { --note: light-dark(#f7e3ee, #422d3c); }
+:is(.note-card, .swatch, .jd-compose).note-brown { --note: light-dark(#eee4da, #3c352e); }
+:is(.note-card, .swatch, .jd-compose).note-gray { --note: light-dark(#e8ebef, #33383f); }
 
 .card-cover-frame { width: calc(100% + 29px); max-height: 220px; margin: -13.5px -14.5px 10px; overflow: hidden; border-radius: 9.5px 9.5px 0 0; transform-origin: center -.5px; rotate: var(--tilt, 0deg); transition: translate .15s ease; }
 :root[data-platform="desktop"] .card-cover-frame { width: calc(100% + 28px); margin-right: -13.5px; border-top-right-radius: 8.5px; }
@@ -214,6 +227,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .jd-tags { margin-bottom: 10px; }
   .jd-compose { margin-bottom: 14px; }
   .jd-compose:not(.is-open) { padding-block: 2px; }
+  /* With a phone's keyboard open there is little room: Close stays in sight. */
+  .jd-c-bar { position: sticky; bottom: 0; padding-bottom: 4px; background: inherit; }
+}
+/* For a finger one row of formatting that slides sideways, faded at the end to show that there is more; a mouse cannot
+   slide it, so there the row wraps. */
+@media (max-width: 599px) and (hover: none) {
+  .jd-c-formats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-right: 32px; mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+  .jd-c-format { flex: none; }
 }
 :root[data-platform="mobile"] .jd-cloud { display: none; }
 

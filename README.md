@@ -91,7 +91,7 @@ Requires Joplin 3.5 or newer. On iPhone and iPad, Joplin only allows the plugins
 
 ### Capture
 
-- **Take a note.** A note bar at the top of the board, like in Keep.
+- **Take a note.** A note bar at the top of the board, like in Keep. A new note has the same options as one that is already there: a checklist, lists, bold and other formatting, a color, a pin, a reminder, tags and a place in the Paper drawer. On Joplin desktop also **Attach file** and a drawing.
 - **Tick checklists on the card.** ☐ becomes ☑, and your note is updated.
 - **Checklists in Joplin's Markdown editor.** A handle to drag a task, a cross to delete it, and Alt+Up and Alt+Down to move the item with the cursor. Ticking a task also ticks the tasks under it. On Joplin desktop, Joplin for Android and Joplin Web. [Settings above](#get-jotdrop-for-joplin).
 - **Reminders.** Pick later today, tomorrow, next week or your own moment. JotDrop uses Joplin's own to-do alarm, so the reminder also works without the board.
