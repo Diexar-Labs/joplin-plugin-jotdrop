@@ -7,7 +7,7 @@ import { drawerLabel, isPaperDrawer, validExpires, warnReminder } from './cloud-
 import { tickEdit } from './cloud-shared/format.mjs';
 import { boardRank } from './board/order.js';
 import { isAdvancedSearch } from './board/search.js';
-import { fileChip, resourceLinks, soundLinks } from './fileChips.mjs';
+import { fileChip, fileKind, resourceLinks, soundLinks } from './fileChips.mjs';
 import { resourceBytesFromResponse } from './resourceData.mjs';
 import { createCoverCache } from './coverCache.mjs';
 import { aiFileKinds, registerAiSettings, setupAsk } from './ai';
@@ -364,32 +364,98 @@ function cacheCoverThumbnail(id: string, thumbnail: string) {
 // A drawing (a PNG with its lines inside, the same format as the JotDrop app) becomes a resource; the note gets its
 // embed, or an earlier drawing's embed is pointed at the new one. Always a new resource, so the earlier picture stays.
 // The resource API takes a file path, and only desktop can write one.
-async function saveDrawing(message: any) {
+async function drawingResource(name: string, png: string): Promise<string> {
 	if (platform !== 'desktop') throw new Error('desktop');
-	const name = String(message.name || 'drawing.png');
-	const bytes = Uint8Array.from(atob(String(message.png)), (c) => c.charCodeAt(0));
+	const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
 	const fs = joplin.require('fs-extra');
 	const temp = `${await joplin.plugins.dataDir()}/${Date.now()}-${Math.random().toString(36).slice(2)}.png`;
 	await fs.writeFile(temp, bytes);
-	let resource: any;
 	try {
-		resource = await joplin.data.post(['resources'], null, { title: name }, [{ path: temp }]);
+		return (await joplin.data.post(['resources'], null, { title: name }, [{ path: temp }])).id;
 	} finally {
 		await fs.remove(temp);
 	}
-	const embed = `![${name}](:/${resource.id})`;
+}
+
+async function saveDrawing(message: any) {
+	const name = String(message.name || 'drawing.png');
+	const id = await drawingResource(name, String(message.png));
+	const embed = `![${name}](:/${id})`;
 	if (message.noteId) {
 		const note = await joplin.data.get(['notes', message.noteId], { fields: ['id', 'body'] });
 		const body: string = String(note.body || '');
 		// The earlier drawing's embed becomes the new one's (name and id); any other link to it follows the id.
 		const replaced = message.replaces && body.includes(`:/${message.replaces}`)
-			? body.replace(new RegExp(`!\\[[^\\]]*\\]\\(:/${message.replaces}[^)]*\\)`, 'g'), embed).split(`:/${message.replaces}`).join(`:/${resource.id}`)
+			? body.replace(new RegExp(`!\\[[^\\]]*\\]\\(:/${message.replaces}[^)]*\\)`, 'g'), embed).split(`:/${message.replaces}`).join(`:/${id}`)
 			: `${body.replace(/\s+$/, '')}\n\n${embed}\n`;
 		await joplin.data.put(['notes', message.noteId], null, { body: replaced });
 		return cardFor(message.noteId);
 	}
 	const note = await joplin.data.post(['notes'], null, { title: String(message.title || ''), body: `${embed}\n`, parent_id: message.folderId || await boardFolderId() });
 	return cardFor(note.id);
+}
+
+// Files picked for a new note. The board gets a number for each, not the place on the disk.
+const picked = new Map<string, string>();
+async function pickFiles() {
+	if (platform !== 'desktop') throw new Error('desktop');
+	const paths = await joplin.views.dialogs.showOpenDialog({ properties: ['openFile', 'multiSelections'] }) || [];
+	const fs = joplin.require('fs-extra');
+	return Promise.all(paths.map(async (path) => {
+		const id = `${picked.size + 1}`;
+		picked.set(id, path);
+		return { id, name: path.split(/[\\/]/).pop(), size: (await fs.stat(path)).size };
+	}));
+}
+
+// What can be chosen for a note that is not there yet: the same messages as for a card.
+const DRAFT_CHANGES = new Set(['setColor', 'setPinned', 'setReminder', 'setPaper', 'setTags']);
+
+// The files come first: when one cannot be read there is no note, and the board keeps everything in its box.
+async function createNote(message: any) {
+	const links: string[] = [];
+	const made: string[] = [];
+	const files: any[] = Array.isArray(message.files) ? message.files : [];
+	const text = String(message.body || '');
+	// Only files: the note is called after the first one, as in JotDrop's other apps.
+	const nameless = files.length && !text.trim() ? (files[0].png ? String(message.drawing || '') : String(files[0].name).replace(/\.[^.]*$/, '')) : '';
+	let note: any;
+	try {
+		for (const file of files) {
+			const name = String(file.name);
+			const path = picked.get(String(file.id));
+			if (!file.png && !path) throw new Error('file');
+			const id = file.png ? await drawingResource(name, String(file.png)) : (await joplin.data.post(['resources'], null, { title: name }, [{ path: String(path) }])).id;
+			made.push(id);
+			// A bracket would end the link's text; the resource keeps the real name.
+			links.push(`${fileKind(name) === 'image' ? '!' : ''}[${name.replace(/\[/g, '(').replace(/\]/g, ')')}](:/${id})`);
+		}
+		note = await joplin.data.post(['notes'], null, {
+			title: String(message.title || '').trim() || nameless,
+			body: links.length ? `${text.trim() ? `${text.replace(/\s+$/, '')}\n\n` : ''}${links.join('\n')}\n` : text,
+			parent_id: message.folderId || await boardFolderId(),
+		});
+	} catch (error) {
+		for (const id of made) await joplin.data.delete(['resources', id]).catch(() => {});
+		throw error;
+	}
+	// The note is there now: what cannot be set is told, not tried again, or the next Close would make a second note.
+	let partly = false;
+	for (const change of Array.isArray(message.changes) ? message.changes : []) {
+		if (!DRAFT_CHANGES.has(change?.type)) continue;
+		try {
+			await answer({ ...change, id: note.id });
+		} catch (error) {
+			console.warn('JotDrop:', change.type, error);
+			partly = true;
+		}
+	}
+	return { ...await cardFor(note.id), partly };
+}
+
+async function setTags(id: string, tags: string[]) {
+	for (const tag of tags) await joplin.data.post(['tags', await tagId(tag), 'notes'], null, { id });
+	return cardFor(id);
 }
 
 async function boardFolderId() {
@@ -472,14 +538,9 @@ async function answer(message: any) {
 		if (COLORS.has(message.color)) await joplin.data.userDataSet(ModelType.Note, message.id, 'color', message.color);
 		else await joplin.data.userDataDelete(ModelType.Note, message.id, 'color');
 		return cardFor(message.id);
-	case 'create': {
-		const note = await joplin.data.post(['notes'], null, {
-			title: String(message.title || '').trim(),
-			body: String(message.body || ''),
-			parent_id: message.folderId || await boardFolderId(),
-		});
-		return cardFor(note.id);
-	}
+	case 'create': return createNote(message);
+	case 'pickFiles': return pickFiles();
+	case 'setTags': return setTags(message.id, (message.tags || []).map((tag: unknown) => String(tag).trim().toLowerCase()).filter(Boolean));
 	case 'imageData': return imageData(message.id, message.mime);
 	case 'coverData': return coverCache.get(message.id, () => imageData(message.id, message.mime));
 	case 'cacheCoverThumbnail': return cacheCoverThumbnail(message.id, message.thumbnail);

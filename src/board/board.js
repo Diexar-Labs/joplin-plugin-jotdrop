@@ -4,11 +4,12 @@ import { cardTable } from '../cloud-shared/format-dom.mjs';
 import { planMove, sortCards } from './order.js';
 import { drawingFileName, read as readDrawing } from '../cloud-shared/drawing.mjs';
 import { createDrawingEditor } from '../cloud-shared/drawing-editor.mjs';
-import { DEFAULT_WARN, INTRO, PAPER_DRAWER, WARN_OPTIONS, drawerName, expiresBadge, inDrawer, isPaperDrawer, shortDate } from '../cloud-shared/paper.mjs';
+import { DEFAULT_WARN, INTRO, PAPER_DRAWER, WARN_OPTIONS, drawerName, expiresBadge, inDrawer, isPaperDrawer, shortDate, warnReminder } from '../cloud-shared/paper.mjs';
 import { createAsk } from './ask.js';
 import { createDuplicates } from './duplicates.js';
 import { isAdvancedSearch } from './search.js';
-import { sizeText } from '../fileChips.mjs';
+import { formatIn, formatsIn, linkEdit, listKeys, replaceIn } from './compose-text.js';
+import { fileKind, sizeText } from '../fileChips.mjs';
 import { createCoverFilePolicy } from './cover-source.js';
 
 const PAGE = 60;
@@ -20,6 +21,11 @@ const STRINGS = {
     search: 'Search your notes', searchIn: (n) => `Search ${n === 1 ? '1 note' : `${n} notes`}`, allNotebooks: 'All notebooks', allTags: 'All', takeNote: 'Take a note…', title: 'Title',
     clearSearch: 'Clear search', showMoreTags: (n) => `Show ${n} more ${n === 1 ? 'tag' : 'tags'}`, showFewerTags: 'Show fewer tags', fewerTags: 'Less', moreTagsOnCard: (names) => `More tags: ${names}`,
     todoCheck: 'Mark to-do as done', todoUncheck: 'Mark to-do as not done',
+    formatting: 'Formatting', options: 'Options for this note',
+    formats: { checklist: 'Checklist', bullet: 'Bulleted list', ordered: 'Numbered list', indent: 'Indent', outdent: 'Outdent', bold: 'Bold', italic: 'Italic', heading: 'Heading', highlight: 'Highlight', strike: 'Strikethrough', quote: 'Quote', code: 'Code', rule: 'Dividing line', table: 'Table' },
+    moreFormats: 'More formatting', link: 'Insert link', linkAddress: 'Web address', attach: 'Attach file', removeFile: (name) => `Remove ${name}`,
+    colorIs: (name) => `Color: ${name}`, tags: 'Tags', tagsAre: (names) => `Tags: ${names}`, tagsHint: 'Tags, with a comma between them', set: 'Done',
+    partlySaved: 'The note is saved, but not everything you chose for it. Check its color, reminder, drawer and tags.',
     close: 'Close', savesTo: 'Saves to', pinned: 'Pinned', others: 'Others', pin: 'Pin', unpin: 'Unpin', color: 'Color',
     noNotes: 'No notes yet. Take your first note above.', noMatch: 'No notes match.', empty: 'Empty note', image: 'Image',
     changed: 'This checklist changed in the meantime. The board shows the latest version again.', failed: 'That did not work. Please try again.',
@@ -56,6 +62,11 @@ const STRINGS = {
     search: 'Zoek in je notities', searchIn: (n) => `Zoek in ${n === 1 ? '1 notitie' : `${n} notities`}`, allNotebooks: 'Alle notitieboeken', allTags: 'Alles', takeNote: 'Maak een notitie…', title: 'Titel',
     clearSearch: 'Zoekopdracht wissen', showMoreTags: (n) => `Toon nog ${n} ${n === 1 ? 'label' : 'labels'}`, showFewerTags: 'Toon minder labels', fewerTags: 'Minder', moreTagsOnCard: (names) => `Meer labels: ${names}`,
     todoCheck: 'Taak als klaar markeren', todoUncheck: 'Taak als niet klaar markeren',
+    formatting: 'Opmaak', options: 'Opties voor deze notitie',
+    formats: { checklist: 'Checklist', bullet: 'Lijst met punten', ordered: 'Genummerde lijst', indent: 'Inspringen', outdent: 'Terugspringen', bold: 'Vet', italic: 'Schuin', heading: 'Kop', highlight: 'Markeren', strike: 'Doorhalen', quote: 'Citaat', code: 'Code', rule: 'Scheidingslijn', table: 'Tabel' },
+    moreFormats: 'Meer opmaak', link: 'Link invoegen', linkAddress: 'Webadres', attach: 'Bestand toevoegen', removeFile: (name) => `${name} weghalen`,
+    colorIs: (name) => `Kleur: ${name}`, tags: 'Labels', tagsAre: (names) => `Labels: ${names}`, tagsHint: 'Labels, met een komma ertussen', set: 'Klaar',
+    partlySaved: 'De notitie is bewaard, maar niet alles wat je erbij koos. Kijk de kleur, herinnering, la en labels na.',
     close: 'Sluiten', savesTo: 'Komt in', pinned: 'Vastgezet', others: 'Overige', pin: 'Vastzetten', unpin: 'Losmaken', color: 'Kleur',
     noNotes: 'Nog geen notities. Maak hierboven je eerste notitie.', noMatch: 'Geen notities gevonden.', empty: 'Lege notitie', image: 'Afbeelding',
     changed: 'Deze checklist is intussen veranderd. Het bord toont weer de nieuwste versie.', failed: 'Dat lukte niet. Probeer het nog eens.',
@@ -112,6 +123,7 @@ let compact = null;
 const COMPACT_QUERY = '(max-width: 599px), (max-height: 520px)';
 let noteCount = 0;
 let openMenu = null;
+let menuAnchor = null;
 // The audio player on a card draws its speed menu and, on the desktop, its volume slider itself, so the board cannot see
 // them (joplin #52). A player counts as open from a press on it until that press has done its job; the next press
 // outside it only closes it, as for our own menus.
@@ -293,6 +305,16 @@ const ASK_FILE_ICONS = {
 };
 const LINK = 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z';
 
+// The formatting buttons of a new note.
+const FORMAT_ICONS = {
+  bullet: 'M4 10.5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5zm0-6c-.83 0-1.5.67-1.5 1.5S3.17 7.5 4 7.5 5.5 6.83 5.5 6 4.83 4.5 4 4.5zm0 12c-.83 0-1.5.68-1.5 1.5s.68 1.5 1.5 1.5 1.5-.68 1.5-1.5-.67-1.5-1.5-1.5zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-8v2h14V5H7z',
+  ordered: 'M2 17h2v.5H3v1h1v.5H2v1h3v-4H2v1zm1-9h1V4H2v1h1v3zm-1 3h1.8L2 13.1v.9h3v-1H3.2L5 10.9V10H2v1zm5-6v2h14V5H7zm0 14h14v-2H7v2zm0-6h14v-2H7v2z',
+  indent: 'M3 21h18v-2H3v2zM3 8v8l4-4-4-4zm8 9h10v-2H11v2zM3 3v2h18V3H3zm8 6h10V7H11v2zm0 4h10v-2H11v2z',
+  outdent: 'M11 17h10v-2H11v2zm-8-5l4 4V8l-4 4zm0 9h18v-2H3v2zM3 3v2h18V3H3zm8 6h10V7H11v2zm0 4h10v-2H11v2z',
+};
+const CLIP = 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z';
+const TAG = 'M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z';
+
 async function post(message) {
   const result = await webviewApi.postMessage(message);
   if (result && typeof result === 'object' && result.error) throw new Error(result.error);
@@ -415,6 +437,7 @@ async function ensurePreviews(cards) {
 }
 
 async function update(message, done, undo) {
+  if (message.id === DRAFT) return changeDraft(message);
   try {
     replaceCard(await post(message));
     if (done) toast(done, undo);
@@ -584,6 +607,8 @@ function buildShell() {
   new ResizeObserver(() => { const width = tags.clientWidth; if (width !== tagsWidth) { tagsWidth = width; if (refitTags) refitTags(); } }).observe(tags);
   new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { root: desktopBoard() ? scroller : null, rootMargin: '800px' }).observe(more);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  // A field in a menu brings up a phone's keyboard, and what is left of the screen may not reach down to the menu.
+  window.addEventListener('resize', () => { if (openMenu && menuAnchor.isConnected) placeMenu(openMenu, menuAnchor); });
   // The reader's own scrolling ends the hold on the card that was opened.
   for (const type of ['touchstart', 'wheel', 'mousedown', 'keydown']) window.addEventListener(type, releaseCard, { capture: true, passive: true });
   // A tap outside an open menu only closes it: the card or button under the finger must not act as well (forum 51337, 18 Nov).
@@ -718,6 +743,38 @@ function drawButton(c, image) {
     onclick: (e) => { e.stopPropagation(); editDrawing(c, image); } }, icon(PENCIL));
 }
 
+// The note in "Take a note" has everything a note has that is already there (Eric, 24 Dec): the menus of a card work on
+// this one too. Nothing is in Joplin before Close; `changes` are the messages a card would send, in the order they were chosen.
+const DRAFT = 'new';
+let draft = null;
+let changeDraft = () => {};
+
+function showLink(anchor, body) {
+  closeMenu();
+  const input = h('input', { type: 'text', inputmode: 'url', class: 'menu-time', placeholder: 'https://', 'aria-label': t.linkAddress });
+  const insert = () => { closeMenu(); if (!replaceIn(body, linkEdit(body.value, body.selectionStart, body.selectionEnd, input.value))) body.focus(); };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); insert(); } });
+  showMenu(h('div', { class: 'card-menu', role: 'dialog', 'aria-label': t.link },
+    h('label', { class: 'menu-pick' }, t.linkAddress, input),
+    h('button', { type: 'button', class: 'menu-set', onclick: insert }, t.link)), anchor);
+  input.focus();
+}
+
+function showTags(anchor) {
+  closeMenu();
+  const input = h('input', { type: 'text', class: 'menu-time', 'aria-label': t.tagsHint, value: draft.names.join(', ') });
+  const set = () => {
+    closeMenu();
+    // Joplin keeps tags in lower case.
+    changeDraft({ type: 'setTags', tags: [...new Set(input.value.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))] });
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); set(); } });
+  showMenu(h('div', { class: 'card-menu', role: 'dialog', 'aria-label': t.tags },
+    h('label', { class: 'menu-pick' }, t.tagsHint, input),
+    h('button', { type: 'button', class: 'menu-set', onclick: set }, t.set)), anchor);
+  input.focus();
+}
+
 function buildComposer() {
   const title = h('input', { class: 'jd-c-title', placeholder: t.title, 'aria-label': t.title });
   const body = h('textarea', { class: 'jd-c-body', placeholder: t.takeNote, 'aria-label': t.takeNote, rows: 1 });
@@ -725,22 +782,106 @@ function buildComposer() {
   // Not a submit button: Joplin's web app shows the panel in a sandboxed iframe without allow-forms, where a form submission
   // is blocked and the submit handler never runs, so Close did nothing there (forum 51337 #52, 24 Nov).
   const save = h('button', { type: 'button', class: 'jd-c-save', text: t.close, onclick: () => submit() });
-  const form = h('form', { class: 'jd-compose' }, title, body, h('div', { class: 'jd-c-bar' }, where, save));
+
+  // Buttons with a sign carry their name for a screen reader and as a tooltip; the ones for the note itself are in words.
+  const format = (command, sign) => h('button', { type: 'button', class: 'jd-c-format', title: t.formats[command], 'aria-label': t.formats[command], 'aria-pressed': 'false', 'data-format': command,
+    onclick: () => { formatIn(body, command); showFormats(); } }, sign);
+  const sign = (tag, letter) => h(tag, { 'aria-hidden': 'true', text: letter });
+  const formatBar = h('div', { class: 'jd-c-formats', role: 'toolbar', 'aria-label': t.formatting },
+    format('checklist', [checkboxIcon(true), ` ${t.formats.checklist}`]), ...['bullet', 'ordered', 'indent', 'outdent'].map((command) => format(command, icon(FORMAT_ICONS[command]))),
+    format('bold', sign('b', 'B')), format('italic', sign('i', 'I')), format('heading', sign('b', 'H')),
+    h('button', { type: 'button', class: 'jd-c-format', title: t.link, 'aria-label': t.link, 'aria-haspopup': 'dialog', onclick: (e) => { e.stopPropagation(); showLink(e.currentTarget, body); } }, icon(LINK)),
+    h('button', { type: 'button', class: 'jd-c-format', title: t.moreFormats, 'aria-label': t.moreFormats, 'aria-haspopup': 'menu', onclick: (e) => {
+      e.stopPropagation();
+      closeMenu();
+      showMenu(h('div', { class: 'card-menu', role: 'menu', 'aria-label': t.moreFormats }, ['highlight', 'strike', 'quote', 'code', 'rule', 'table'].map((command) =>
+        h('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); formatIn(body, command); showFormats(); } }, t.formats[command]))), e.currentTarget);
+    } }, icon(DOTS)));
+  const showFormats = () => {
+    const on = formatsIn(body);
+    for (const button of formatBar.querySelectorAll('[data-format]')) button.setAttribute('aria-pressed', String(on.includes(button.dataset.format)));
+  };
+  for (const type of ['keyup', 'mouseup', 'input', 'focus']) body.addEventListener(type, showFormats);
+  // Pressing a button leaves the caret and the selection where they are.
+  formatBar.addEventListener('mousedown', (e) => e.preventDefault());
+  listKeys(body);
+
+  const option = (path, onclick, popup) => h('button', { type: 'button', class: 'jd-chip jd-c-option', 'aria-haspopup': popup, onclick: (e) => { e.stopPropagation(); onclick(e.currentTarget); } }, icon(path), h('span'));
+  // Only Joplin on a computer lets a plugin make a file (see canDraw).
+  const attach = canDraw() ? option(CLIP, pickFiles) : null;
+  const drawing = canDraw() ? option(PENCIL, () => openDrawing(null, async (png) => { files.push({ name: drawingFileName(), png }); showDraft(); })) : null;
+  const color = option(PALETTE, (el) => showColors(el, draft), 'menu');
+  const pin = option(PIN, () => changeDraft({ type: 'setPinned', pinned: !draft.pinned }));
+  const remind = option(BELL, (el) => showReminders(el, draft), 'menu');
+  const paper = option(TRAY, (el) => showPaper(el, draft), 'dialog');
+  const tags = option(TAG, showTags, 'dialog');
+  const chosen = h('div', { class: 'jd-files' });
+  const form = h('form', { class: 'jd-compose' }, title, body, chosen, formatBar,
+    h('div', { class: 'jd-c-options', role: 'group', 'aria-label': t.options }, attach, drawing, color, pin, remind, paper, tags), h('div', { class: 'jd-c-bar' }, where, save));
+
+  let files = [], changes = [];
+  async function pickFiles() {
+    try { files.push(...await post({ type: 'pickFiles' })); } catch { toast(t.failed); }
+    showDraft();
+  }
+  // What was chosen is in words on its button.
+  function showDraft() {
+    const say = (button, text, on) => { if (button) { button.lastChild.textContent = on ? `✓ ${text}` : text; button.classList.toggle('is-chosen', Boolean(on)); } };
+    say(attach, t.attach);
+    say(drawing, t.drawing);
+    say(color, draft.color === 'default' ? t.color : t.colorIs(t.colors[COLOR_KEYS.indexOf(draft.color)]), draft.color !== 'default');
+    say(pin, draft.pinned ? t.pinned : t.pin, draft.pinned);
+    pin.setAttribute('aria-pressed', String(draft.pinned));
+    say(remind, draft.due ? new Date(draft.due).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...(new Date(draft.due).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }) : t.remind, draft.due);
+    say(paper, draft.tags.length ? [drawerShown(draft.tags[0]), draft.expires ? t.expires(dayShown(draft.expires)) : ''].filter(Boolean).join(' · ') : t.paperDrawer, draft.tags.length);
+    say(tags, draft.names.length ? t.tagsAre(draft.names.join(', ')) : t.tags, draft.names.length);
+    for (const key of COLOR_KEYS) form.classList.toggle(`note-${key}`, key === draft.color);
+    chosen.hidden = !files.length;
+    chosen.replaceChildren(...files.map((file) => h('span', { class: 'file-chip' }, icon(FILE_ICONS[fileKind(file.name)] || FILE_ICONS.file),
+      h('span', { class: 'file-chip-name', text: file.name }), file.size ? h('span', { class: 'file-chip-size', text: `· ${sizeText(file.size)}` }) : null,
+      h('button', { type: 'button', class: 'jd-c-remove', title: t.removeFile(file.name), 'aria-label': t.removeFile(file.name), onclick: () => { files = files.filter((one) => one !== file); showDraft(); } }, '×'))));
+  }
+  changeDraft = (message) => {
+    if (message.type === 'setColor') draft.color = message.color;
+    if (message.type === 'setPinned') draft.pinned = message.pinned;
+    if (message.type === 'setReminder') draft.due = message.due;
+    if (message.type === 'setTags') draft.names = message.tags;
+    if (message.type === 'setPaper') {
+      draft.tags = message.drawer ? [message.drawer] : [];
+      draft.expires = message.drawer ? message.expires : '';
+      // A warning is the note's reminder, as on a card: it shows on "Remind me", and stays when only the drawer changes.
+      if (draft.expires && message.warn) {
+        changeDraft({ type: 'setReminder', due: new Date(warnReminder(draft.expires, message.warn)).getTime() });
+        message = { ...message, warn: '' };
+      }
+    }
+    changes = [...changes.filter((one) => one.type !== message.type), message];
+    showDraft();
+  };
+  const empty = () => {
+    title.value = '';
+    body.value = '';
+    draft = { id: DRAFT, color: 'default', pinned: false, due: 0, tags: [], expires: '', names: [] };
+    files = [];
+    changes = [];
+    showDraft();
+    showFormats();
+  };
   // A size the user dragged with the handle belongs to the open box: a closed box is one line again (forum 51337, 19 Nov), and the size comes back when the box opens.
   let dragged = '';
   const close = () => { dragged = body.style.height || dragged; body.style.height = ''; form.classList.remove('is-open'); body.rows = 1; if (form.contains(document.activeElement)) document.activeElement.blur(); };
   const submit = async () => {
-    if (!title.value.trim() && !body.value.trim()) return close();
+    if (save.disabled) return;
+    if (!title.value.trim() && !body.value.trim() && !files.length) { empty(); return close(); }
     save.disabled = true;
     try {
-      const card = await post({ type: 'create', title: title.value, body: body.value, folderId: state.folderId });
+      const { partly, ...card } = await post({ type: 'create', title: title.value, body: body.value, folderId: state.folderId, files, changes, drawing: t.drawing });
       previews.set(card.id, card.preview);
       state.cards.unshift(card);
-      title.value = '';
-      body.value = '';
+      empty();
       close();
       renderAll(true);
-      toast(t.saved);
+      toast(partly ? t.partlySaved : t.saved);
     } catch {
       toast(t.failed);
     } finally {
@@ -757,8 +898,9 @@ function buildComposer() {
   form.addEventListener('keydown', (e) => {
     // Enter in the title saves here, not through the form, which Joplin's web app blocks in its sandboxed frame (forum 51337 #52, 24 Nov).
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || (e.target === title && !e.isComposing))) { e.preventDefault(); submit(); }
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape' && !openMenu) close(); // With a menu open only the menu closes.
   });
+  empty();
   return form;
 }
 
@@ -1541,13 +1683,14 @@ function showMenu(menu, anchor) {
   document.body.append(menu);
   placeMenu(menu, anchor);
   openMenu = menu;
+  menuAnchor = anchor;
 }
 
 function placeMenu(menu, anchor) {
   const r = anchor.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   const below = r.bottom + 4;
-  menu.style.top = `${below + menu.offsetHeight > window.innerHeight ? Math.max(8, r.top - menu.offsetHeight - 4) : below}px`;
+  menu.style.top = `${below + menu.offsetHeight > window.innerHeight ? Math.max(8, Math.min(r.top - 4, window.innerHeight - 8) - menu.offsetHeight) : below}px`;
 }
 
 function showColors(anchor, c) {
