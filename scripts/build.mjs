@@ -60,7 +60,8 @@ cpSync(join(root, 'src/fonts/OFL.txt'), join(dist, 'OFL.txt'));
 const manifest = JSON.parse(readFileSync(join(root, 'src/manifest.json'), 'utf8'));
 const jpl = join(publish, `${manifest.id}.jpl`);
 rmSync(jpl, { force: true });
-await create({ strict: true, portable: true, file: jpl, cwd: dist }, readdirSync(dist));
+// On Windows, tar 8 can report a false file identity change between lstat and open. dist has only generated regular files.
+await create({ strict: true, portable: true, follow: process.platform === 'win32', file: jpl, cwd: dist }, readdirSync(dist));
 
 // Joplin's plugin repository reads this file next to the .jpl (same fields as generator-joplin writes).
 const git = (args) => execSync(`git ${args}`, { cwd: root, encoding: 'utf8' }).trim();
