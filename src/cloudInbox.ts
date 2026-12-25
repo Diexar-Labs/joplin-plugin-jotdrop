@@ -20,6 +20,8 @@ const LONGEST_WAIT = 5 * 60 * 1000;
 // While the server holds sync on this device the next look is this far away; Check now still looks at once.
 const PAUSED_EVERY = 30 * 60 * 1000;
 const SAVE_EVERY = 1000;
+const APPS_EVERY = 60 * 60 * 1000;
+export const ANDROID_APP = 'https://play.google.com/store/apps/details?id=com.diexar.keepcapture';
 
 const STRINGS = {
 	en: {
@@ -32,6 +34,15 @@ const STRINGS = {
 		everything: 'Everything. All notes already in your cloud come in too.',
 		oneComputer: 'Joplin on several computers? Connect just one. Joplin\'s own sync takes the notes to the others.',
 		noAccount: 'No account yet? Get the JotDrop app, or sign up at app.jotdrop.net.',
+		elsewhere: 'JotDrop on your other devices',
+		elsewhereHow: 'Notes from these apps come into Joplin through one JotDrop Cloud account. Notes you make in Joplin stay in Joplin. Every app or browser you connect counts as one device: Free syncs 2 devices, JotDrop Plus syncs them all.',
+		places: {
+			android: ['On your Android phone or tablet', 'JotDrop on Google Play: share a link from any app, speak a note or take a photo of a text.'],
+			web: ['On any computer', 'app.jotdrop.net in your browser. There is nothing to install.'],
+			obsidian: ['In Obsidian', 'Search for JotDrop under Community plugins.'],
+			clipper: ['In Chrome', 'The JotDrop Web Clipper, from the Chrome Web Store, saves web pages to your notes.'],
+		},
+		getAndroid: 'Get the Android app',
 		connect: 'Connect', cancel: 'Cancel', close: 'Close', checkNow: 'Check now', disconnect: 'Disconnect',
 		statusTitle: 'JotDrop Cloud',
 		connectedLine: 'Connected. New notes from the JotDrop app come in while Joplin is open.',
@@ -68,6 +79,15 @@ const STRINGS = {
 		everything: 'Alles. Ook alle notities die al in je cloud staan komen binnen.',
 		oneComputer: 'Joplin op meer computers? Koppel er maar één. Joplins eigen sync brengt de notities naar de andere.',
 		noAccount: 'Nog geen account? Haal de JotDrop-app, of meld je aan op app.jotdrop.net.',
+		elsewhere: 'JotDrop op je andere apparaten',
+		elsewhereHow: 'Notities uit deze apps komen in Joplin via één JotDrop Cloud-account. Notities die je in Joplin maakt, blijven in Joplin. Elke app of browser die je koppelt telt als één apparaat: Free synchroniseert 2 apparaten, JotDrop Plus allemaal.',
+		places: {
+			android: ['Op je Android-telefoon of -tablet', 'JotDrop op Google Play: deel een link vanuit elke app, spreek een notitie in of maak een foto van een tekst.'],
+			web: ['Op elke computer', 'app.jotdrop.net in je browser. Je hoeft niets te installeren.'],
+			obsidian: ['In Obsidian', 'Zoek JotDrop bij de Community plugins.'],
+			clipper: ['In Chrome', 'De JotDrop Web Clipper, uit de Chrome Web Store, bewaart webpagina\'s in je notities.'],
+		},
+		getAndroid: 'Haal de Android-app',
 		connect: 'Koppelen', cancel: 'Annuleren', close: 'Sluiten', checkNow: 'Nu ophalen', disconnect: 'Loskoppelen',
 		statusTitle: 'JotDrop Cloud',
 		connectedLine: 'Gekoppeld. Nieuwe notities uit de JotDrop-app komen binnen zolang Joplin openstaat.',
@@ -131,6 +151,7 @@ export async function registerCloudSettings() {
 	identifyClient('joplin', manifest.version);
 	await joplin.settings.registerSettings({
 		cloudCredentials: { value: '', type: SettingItemType.String, section: 'jotdrop', public: false, secure: true, label: 'JotDrop Cloud device' },
+		phoneCardClosed: { value: false, type: SettingItemType.Bool, section: 'jotdrop', public: false, label: 'Android app card closed' },
 	});
 }
 
@@ -144,6 +165,29 @@ let stopping = false;
 let failures = 0;
 let nextCheck = 0;
 const status = { done: 0, total: 0, lastCheck: 0, problem: '', brought: 0 };
+
+// The apps this account ever connected, as /devices names them, signed-out ones too: who had an app knows it. null until the
+// cloud said so, so the card about the Android app never flashes by for someone who has that app.
+let apps: Set<string> | null = null;
+let appsAt = 0;
+
+/** After a check that worked, at most once an hour. True when the board has something to change for it. */
+async function learnApps() {
+	const stored = await credentials();
+	if (!stored || Date.now() - appsAt < APPS_EVERY) return false;
+	appsAt = Date.now();
+	const before = await phoneCard();
+	const { devices } = await new CloudClient(stored).devices();
+	apps = new Set(devices.map((device: any) => device.app).filter(Boolean));
+	if (apps.has('android')) await joplin.settings.setValue('phoneCardClosed', true);
+	return before !== await phoneCard();
+}
+
+/** Whether the board may show its card about the Android app. Without an account nobody can know who has it: then until it is closed. */
+export async function phoneCard(): Promise<boolean> {
+	if (status.problem || await joplin.settings.value('phoneCardClosed')) return false;
+	return !(await credentials()) || !!apps && !apps.has('android');
+}
 
 function problemFor(error: any, t: Text) {
 	if (error?.code === 'device-limit') return t.deviceLimit;
@@ -328,6 +372,11 @@ export function startCloud(inbox: () => Promise<string>, changed: () => Promise<
 			} catch (error) {
 				console.warn('JotDrop list links:', error);
 			}
+			try {
+				if (await learnApps()) notesChanged = true;
+			} catch (error) {
+				console.warn('JotDrop Cloud: devices', error);
+			}
 			if (notesChanged) await changed();
 			if (result.failed) failures++;
 		} catch (error) {
@@ -358,6 +407,18 @@ async function ask(html: string, buttons: { id: string; title: string }[]) {
 // Joplin sizes a dialog to this element, which would otherwise stay as narrow as the empty dialog.
 const DIALOG_STYLE = '<style>#joplin-plugin-content{width:480px;line-height:1.45}#jd-code{width:100%;box-sizing:border-box;padding:5px;color:var(--joplin-color);background:var(--joplin-background-color);border:1px solid var(--joplin-color)}</style>';
 
+// Where else JotDrop runs, without the apps this account already has. Words and an address: a link in a Joplin dialog does
+// not open the browser, so the Android app has a button.
+const elsewhere = (t: Text) => {
+	const places = Object.entries(t.places).filter(([app]) => !apps?.has(app));
+	return places.length ? `<section style="margin:14px 0 0;padding:10px 0 0;border-top:1px solid var(--joplin-divider-color)">
+		<p style="margin:0 0 4px;font-weight:600">${t.elsewhere}</p>
+		<p style="margin:0 0 6px">${t.elsewhereHow}</p>
+		<ul style="margin:0;padding-left:18px">${places.map(([, [where, how]]) => `<li style="margin:3px 0"><b>${where}:</b> ${how}</li>`).join('')}</ul>
+	</section>` : '';
+};
+const androidButton = (t: Text) => (apps?.has('android') ? [] : [{ id: 'android', title: t.getAndroid }]);
+
 const connectForm = (t: Text, problem: string) => `${DIALOG_STYLE}
 	<form name="cloud">
 		<h3 style="margin:0 0 8px">${t.title}</h3>
@@ -371,6 +432,7 @@ const connectForm = (t: Text, problem: string) => `${DIALOG_STYLE}
 		<label style="display:block"><input type="radio" name="mode" value="all"> ${t.everything}</label>
 		<p style="margin:12px 0 0">${t.oneComputer}</p>
 		<p style="margin:6px 0 0">${t.noAccount}</p>
+		${elsewhere(t)}
 	</form>`;
 
 const statusForm = (t: Text) => `${DIALOG_STYLE}
@@ -382,6 +444,7 @@ const statusForm = (t: Text) => `${DIALOG_STYLE}
 		${status.lastCheck ? `<p style="margin:0 0 6px">${t.lastCheck(new Date(status.lastCheck).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }))}</p>` : ''}
 		${status.problem ? `<p role="alert" style="margin:0 0 6px;font-weight:600">${t.problem(status.problem)}</p>` : ''}
 		<p style="margin:8px 0 0">${t.afterDisconnect}</p>
+		${elsewhere(t)}
 	</div>`;
 
 async function connect(code: string, mode: 'new' | 'all') {
@@ -393,6 +456,8 @@ async function connect(code: string, mode: 'new' | 'all') {
 	if (mode === 'all') for (const [path, note] of Object.entries(state.notes)) if (note.skip) delete state.notes[path];
 	await saveState(state);
 	await joplin.settings.setValue('cloudCredentials', JSON.stringify(client.credentials));
+	apps = null;
+	appsAt = 0;
 	status.problem = '';
 }
 
@@ -413,6 +478,7 @@ async function disconnect(t: Text) {
 	if (stored) await new CloudClient(stored).revokeDevice(stored.deviceId).catch((error) => { reached = error?.status === 401; });
 	await joplin.settings.setValue('cloudCredentials', '');
 	forgetListLinks();
+	apps = null;
 	stopping = false;
 	Object.assign(status, { done: 0, total: 0, problem: '', brought: 0, lastCheck: 0 });
 	return reached ? t.disconnected : t.disconnectedOffline;
@@ -423,7 +489,9 @@ export async function openCloud(changed: () => Promise<void>): Promise<{ message
 	const t = await text();
 	if (!(await credentials())) {
 		for (let problem = status.problem; ;) {
-			const answer = await ask(connectForm(t, problem), [{ id: 'ok', title: t.connect }, { id: 'cancel', title: t.cancel }]);
+			const answer = await ask(connectForm(t, problem), [{ id: 'ok', title: t.connect }, ...androidButton(t), { id: 'cancel', title: t.cancel }]);
+			// The window comes back: the code to paste here is made in that app.
+			if (answer.id === 'android') { await joplin.commands.execute('openItem', ANDROID_APP); continue; }
 			if (answer.id !== 'ok') return { message: '' };
 			const code = String(answer.formData?.cloud?.code || '').replace(/\s+/g, '');
 			const mode = answer.formData?.cloud?.mode === 'all' ? 'all' : 'new';
@@ -439,7 +507,8 @@ export async function openCloud(changed: () => Promise<void>): Promise<{ message
 			return { message: mode === 'all' ? t.connectedAll : t.connected };
 		}
 	}
-	const answer = await ask(statusForm(t), [{ id: 'check', title: t.checkNow }, { id: 'disconnect', title: t.disconnect }, { id: 'close', title: t.close }]);
+	const answer = await ask(statusForm(t), [{ id: 'check', title: t.checkNow }, { id: 'disconnect', title: t.disconnect }, ...androidButton(t), { id: 'close', title: t.close }]);
+	if (answer.id === 'android') { await joplin.commands.execute('openItem', ANDROID_APP); return { message: '' }; }
 	if (answer.id === 'disconnect') return { message: await disconnect(t) };
 	if (answer.id !== 'check') return { message: '' };
 	try {

@@ -1,6 +1,6 @@
 import joplin from 'api';
 import { MenuItemLocation, ModelType, SettingItemType, ToolbarButtonLocation } from 'api/types';
-import { cloudStatus, credentials, openCloud, registerCloudSettings, startCloud } from './cloudInbox';
+import { ANDROID_APP, cloudStatus, credentials, openCloud, phoneCard, registerCloudSettings, startCloud } from './cloudInbox';
 import { endLink, hasListLink, makeLink, setupShareLinks, shareInfo } from './shareLinks';
 import { isDrawingName } from './cloud-shared/drawing.mjs';
 import { drawerLabel, isPaperDrawer, validExpires, warnReminder } from './cloud-shared/paper.mjs';
@@ -254,7 +254,7 @@ async function loadBoard() {
 	const cards = notes
 		.filter((note) => note.id !== boardId && readUserData(note.user_data).board !== true)
 		.map((note) => toMeta(note, tags.get(note.id) || [], editedToTop));
-	return { cards, scroll: boardScroll, view: boardView, freshOpenRevision, initialNotebookId, initialTag, folders, drawers, paperTipClosed: !!await joplin.settings.value('paperTipClosed'), showCardDetails: !!await joplin.settings.value('showCardDetails'), showCardImages: !!await joplin.settings.value('showCardImages'), straightCards: !!await joplin.settings.value('straightCards'), platform, boardFolder: await boardFolderId(), locale: String(await joplin.settings.globalValue('locale') || 'en'), cloud: platform === 'desktop' ? await cloudStatus() : null };
+	return { cards, scroll: boardScroll, view: boardView, freshOpenRevision, initialNotebookId, initialTag, folders, drawers, paperTipClosed: !!await joplin.settings.value('paperTipClosed'), showCardDetails: !!await joplin.settings.value('showCardDetails'), showCardImages: !!await joplin.settings.value('showCardImages'), straightCards: !!await joplin.settings.value('straightCards'), platform, boardFolder: await boardFolderId(), locale: String(await joplin.settings.globalValue('locale') || 'en'), cloud: platform === 'desktop' ? await cloudStatus() : null, phoneCard: platform === 'desktop' && await phoneCard() };
 }
 
 // Joplin's own full-text index, so a search also finds text in cards the board has not fetched.
@@ -557,6 +557,8 @@ async function answer(message: any) {
 	case 'setPaper': return setPaper(message.id, String(message.drawer || ''), String(message.expires || ''), String(message.warn || ''));
 	case 'newDrawer': return newDrawer(message.name);
 	case 'closePaperTip': await joplin.settings.setValue('paperTipClosed', true); return true;
+	case 'androidApp': await joplin.commands.execute('openItem', ANDROID_APP); return true;
+	case 'closePhoneCard': await joplin.settings.setValue('phoneCardClosed', true); return true;
 	case 'shareInfo': return platform === 'desktop' ? shareInfo(String(message.id)) : { connected: false };
 	case 'makeLink': return makeLink(String(message.id), message.kind === 'list' ? 'list' : 'copy', [1, 7, 30, 0].includes(Number(message.days)) ? Number(message.days) : 7);
 	case 'endLink': return endLink(String(message.linkId), message.kind === 'list' ? 'list' : 'copy');
