@@ -138,6 +138,23 @@ test('mobile editor starts with settings ready and recovers from transient board
       await editorMessage({ type: 'load' });
       assert.equal(settings.get('boardNoteId'), '', `${mode}: a missing board note is forgotten so a new board can be created`);
     }
+
+    // The note in "Take a note" that is not saved yet waits here for the next board, until it is a note.
+    boardNoteMode = 'board';
+    const waiting = async () => (await editorMessage({ type: 'load', draft: true })).draft;
+    assert.equal(await waiting(), null);
+    const files = [{ id: '1', name: 'Offer.pdf' }];
+    await editorMessage({ type: 'draft', draft: { title: 'Shop', body: 'mil', files, changes: [] } });
+    await editorMessage({ type: 'draft', draft: { title: 'Shop', body: 'milk' } });
+    assert.deepEqual(await waiting(), { title: 'Shop', body: 'milk', files, changes: [] }, 'a key sends the text only; the files stay');
+    assert.equal((await editorMessage({ type: 'load' })).draft, null, 'a board that is already there does not get it again');
+    assert.ok((await editorMessage({ type: 'create', title: 'Shop', body: 'milk', folderId: 'folder1' })).error, 'this note cannot be saved');
+    assert.equal((await waiting()).body, 'milk', 'a note that was not saved is still waiting');
+    globalThis.__jotdropRecoveryTestApi.data.post = async () => ({ id: 'made' });
+    await editorMessage({ type: 'create', title: 'Shop', body: 'other', folderId: 'folder1' });
+    assert.equal((await waiting()).body, 'milk', 'a note from another window leaves it');
+    await editorMessage({ type: 'create', title: 'Shop', body: 'milk', folderId: 'folder1' });
+    assert.equal(await waiting(), null, 'a saved note does not come back in the box');
   } finally {
     globalThis.setInterval = originalSetInterval;
     console.warn = originalWarn;

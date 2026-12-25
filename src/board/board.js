@@ -376,7 +376,7 @@ async function load() {
   if (pendingDrag || drag || openMenu || openPlayer) return scheduleReload(1000);
   let data;
   try {
-    data = await post({ type: 'load' });
+    data = await post({ type: 'load', draft: !els });
   } catch {
     toast(t.failed);
     return;
@@ -427,6 +427,7 @@ async function load() {
   Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, showCardImages: data.showCardImages !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
+  if (data.draft) restoreDraft(data.draft);
 }
 
 async function ensurePreviews(cards) {
@@ -748,6 +749,7 @@ function drawButton(c, image) {
 const DRAFT = 'new';
 let draft = null;
 let changeDraft = () => {};
+let restoreDraft = () => {};
 
 function showLink(anchor, body) {
   closeMenu();
@@ -820,6 +822,15 @@ function buildComposer() {
     h('div', { class: 'jd-c-options', role: 'group', 'aria-label': t.options }, attach, drawing, color, pin, remind, paper, tags), h('div', { class: 'jd-c-bar' }, where, save));
 
   let files = [], changes = [];
+  // Joplin throws the board away without a word when another note opens, so what is in the box goes to the plugin at every
+  // change and comes back with the next board. The files only when something was chosen: a drawing is large to send at every key.
+  let keeping = false, kept = false;
+  function keep(chosen) {
+    if (!keeping) return;
+    const some = Boolean(title.value || body.value || files.length || changes.length);
+    if (some || kept) post({ type: 'draft', draft: some ? { title: title.value, body: body.value, open: form.classList.contains('is-open'), height: body.style.height || dragged, ...(chosen ? { note: draft, changes, files } : {}) } : null }).catch(() => {});
+    kept = some;
+  }
   async function pickFiles() {
     try { files.push(...await post({ type: 'pickFiles' })); } catch { toast(t.failed); }
     showDraft();
@@ -840,6 +851,7 @@ function buildComposer() {
     chosen.replaceChildren(...files.map((file) => h('span', { class: 'file-chip' }, icon(FILE_ICONS[fileKind(file.name)] || FILE_ICONS.file),
       h('span', { class: 'file-chip-name', text: file.name }), file.size ? h('span', { class: 'file-chip-size', text: `· ${sizeText(file.size)}` }) : null,
       h('button', { type: 'button', class: 'jd-c-remove', title: t.removeFile(file.name), 'aria-label': t.removeFile(file.name), onclick: () => { files = files.filter((one) => one !== file); showDraft(); } }, '×'))));
+    keep(true);
   }
   changeDraft = (message) => {
     if (message.type === 'setColor') draft.color = message.color;
@@ -869,7 +881,13 @@ function buildComposer() {
   };
   // A size the user dragged with the handle belongs to the open box: a closed box is one line again (forum 51337, 19 Nov), and the size comes back when the box opens.
   let dragged = '';
-  const close = () => { dragged = body.style.height || dragged; body.style.height = ''; form.classList.remove('is-open'); body.rows = 1; if (form.contains(document.activeElement)) document.activeElement.blur(); };
+  const open = () => {
+    if (!form.classList.contains('is-open') && dragged) body.style.height = dragged;
+    form.classList.add('is-open');
+    body.rows = 3;
+    where.textContent = `${t.savesTo}: ${folderName(state.folderId || state.boardFolder)}`;
+  };
+  const close = () => { dragged = body.style.height || dragged; body.style.height = ''; form.classList.remove('is-open'); body.rows = 1; if (form.contains(document.activeElement)) document.activeElement.blur(); keep(); };
   const submit = async () => {
     if (save.disabled) return;
     if (!title.value.trim() && !body.value.trim() && !files.length) { empty(); return close(); }
@@ -888,12 +906,8 @@ function buildComposer() {
       save.disabled = false;
     }
   };
-  form.addEventListener('focusin', () => {
-    if (!form.classList.contains('is-open') && dragged) body.style.height = dragged;
-    form.classList.add('is-open');
-    body.rows = 3;
-    where.textContent = `${t.savesTo}: ${folderName(state.folderId || state.boardFolder)}`;
-  });
+  form.addEventListener('focusin', () => { open(); keep(); });
+  form.addEventListener('input', () => keep());
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   form.addEventListener('keydown', (e) => {
     // Enter in the title saves here, not through the form, which Joplin's web app blocks in its sandboxed frame (forum 51337 #52, 24 Nov).
@@ -901,6 +915,17 @@ function buildComposer() {
     if (e.key === 'Escape' && !openMenu) close(); // With a menu open only the menu closes.
   });
   empty();
+  keeping = true;
+  // The box as it was, without taking the focus: on a phone that would open the keyboard.
+  restoreDraft = (was) => {
+    title.value = was.title;
+    body.value = was.body;
+    dragged = was.height;
+    if (was.note) ({ note: draft, changes, files } = was);
+    if (was.open) open();
+    showDraft();
+    showFormats();
+  };
   return form;
 }
 
