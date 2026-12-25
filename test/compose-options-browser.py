@@ -159,7 +159,7 @@ def main():
         assert changes[0]["color"] == "yellow" and changes[1]["pinned"] and changes[2]["tags"] == ["home", "kitchen"], changes
         warned = board.evaluate("() => new Date('2030-04-24T09:00').getTime()")
         assert (changes[3]["due"], changes[4]["drawer"], changes[4]["expires"], changes[4]["warn"]) == (warned, "paper drawer/work", "2030-05-01", ""), changes
-        assert {m["type"] for m in board.evaluate("() => window.messages")} <= {"load", "previews", "pickFiles", "create", "remember"}, "a choice went to Joplin before Close"
+        assert {m["type"] for m in board.evaluate("() => window.messages")} <= {"load", "previews", "pickFiles", "create", "remember", "draft"}, "a choice went to Joplin before Close"
         # The next note starts empty.
         assert not is_open()
         body.click()

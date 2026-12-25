@@ -43,6 +43,8 @@ let boardPositionAt = 0;
 // The search, notebook, tag and archive filters the board had when a card was opened (forum 51337, 20 Nov): they come back with it.
 // With a search, also the cards it showed (forum 51337 #46): some matched text that a new board has not read yet.
 let boardView: { query: string; folderId: string; tag: string; paper: string; archive: boolean; found?: string[] } | null = null;
+// What is in "Take a note" and not saved yet: opening another note throws the board away, so it waits here. It is gone when Joplin closes.
+let boardDraft: any = null;
 let freshOpenRevision = 0;
 const cleanView = (view: any) => view && typeof view === 'object'
 	? { query: String(view.query || ''), folderId: String(view.folderId || ''), tag: String(view.tag || ''), paper: String(view.paper || ''), archive: view.archive === true,
@@ -439,7 +441,9 @@ async function createNote(message: any) {
 		for (const id of made) await joplin.data.delete(['resources', id]).catch(() => {});
 		throw error;
 	}
-	// The note is there now: what cannot be set is told, not tried again, or the next Close would make a second note.
+	// The note is there now, also when the board is gone by this time: its text must not come back in the box.
+	if (boardDraft && boardDraft.title === message.title && boardDraft.body === message.body) boardDraft = null;
+	// What cannot be set is told, not tried again, or the next Close would make a second note.
 	let partly = false;
 	for (const change of Array.isArray(message.changes) ? message.changes : []) {
 		if (!DRAFT_CHANGES.has(change?.type)) continue;
@@ -492,7 +496,10 @@ async function handleMessage(message: any, view: string) {
 
 async function answer(message: any) {
 	switch (message?.type) {
-	case 'load': return loadBoard();
+	case 'load': return { ...await loadBoard(), draft: message.draft ? boardDraft : null };
+	case 'draft':
+		boardDraft = message.draft ? { ...boardDraft, ...message.draft } : null;
+		return true;
 	case 'previews': return Promise.all(message.ids.map(preview));
 	case 'search': return searchNotes(message.text);
 	case 'open':
