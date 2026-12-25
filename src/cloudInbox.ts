@@ -408,14 +408,15 @@ async function ask(html: string, buttons: { id: string; title: string }[]) {
 const DIALOG_STYLE = '<style>#joplin-plugin-content{width:480px;line-height:1.45}#jd-code{width:100%;box-sizing:border-box;padding:5px;color:var(--joplin-color);background:var(--joplin-background-color);border:1px solid var(--joplin-color)}</style>';
 
 // Where else JotDrop runs, without the apps this account already has. Words and an address: a link in a Joplin dialog does
-// not open the browser, so the Android app has a button.
+// not open the browser, so the Android app has a button. Closed at first: Joplin does not scroll a dialog, and with the list
+// open the buttons fall outside a low window.
 const elsewhere = (t: Text) => {
 	const places = Object.entries(t.places).filter(([app]) => !apps?.has(app));
-	return places.length ? `<section style="margin:14px 0 0;padding:10px 0 0;border-top:1px solid var(--joplin-divider-color)">
-		<p style="margin:0 0 4px;font-weight:600">${t.elsewhere}</p>
-		<p style="margin:0 0 6px">${t.elsewhereHow}</p>
+	return places.length ? `<details style="margin:14px 0 0;padding:10px 0 0;border-top:1px solid var(--joplin-divider-color)">
+		<summary style="font-weight:600;cursor:pointer">${t.elsewhere}</summary>
+		<p style="margin:6px 0">${t.elsewhereHow}</p>
 		<ul style="margin:0;padding-left:18px">${places.map(([, [where, how]]) => `<li style="margin:3px 0"><b>${where}:</b> ${how}</li>`).join('')}</ul>
-	</section>` : '';
+	</details>` : '';
 };
 const androidButton = (t: Text) => (apps?.has('android') ? [] : [{ id: 'android', title: t.getAndroid }]);
 
