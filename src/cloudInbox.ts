@@ -35,7 +35,7 @@ const STRINGS = {
 		oneComputer: 'Joplin on several computers? Connect just one. Joplin\'s own sync takes the notes to the others.',
 		noAccount: 'No account yet? Get the JotDrop app, or sign up at app.jotdrop.net.',
 		elsewhere: 'JotDrop on your other devices',
-		elsewhereHow: 'Notes from these apps come into Joplin through one JotDrop Cloud account. Notes you make in Joplin stay in Joplin. Every app or browser you connect counts as one device: Free syncs 2 devices, JotDrop Plus syncs them all.',
+		elsewhereHow: 'Notes from these apps come into Joplin through one JotDrop Cloud account. Notes you make in Joplin stay in Joplin. Every app or browser you connect counts as one device. How many of them sync depends on your plan, and JotDrop Plus syncs them all.',
 		places: {
 			android: ['On your Android phone or tablet', 'JotDrop on Google Play: share a link from any app, speak a note or take a photo of a text.'],
 			web: ['On any computer', 'app.jotdrop.net in your browser. There is nothing to install.'],
@@ -80,7 +80,7 @@ const STRINGS = {
 		oneComputer: 'Joplin op meer computers? Koppel er maar één. Joplins eigen sync brengt de notities naar de andere.',
 		noAccount: 'Nog geen account? Haal de JotDrop-app, of meld je aan op app.jotdrop.net.',
 		elsewhere: 'JotDrop op je andere apparaten',
-		elsewhereHow: 'Notities uit deze apps komen in Joplin via één JotDrop Cloud-account. Notities die je in Joplin maakt, blijven in Joplin. Elke app of browser die je koppelt telt als één apparaat: Free synchroniseert 2 apparaten, JotDrop Plus allemaal.',
+		elsewhereHow: 'Notities uit deze apps komen in Joplin via één JotDrop Cloud-account. Notities die je in Joplin maakt, blijven in Joplin. Elke app of browser die je koppelt telt als één apparaat. Hoeveel ervan synchroniseren, hangt af van je abonnement, en JotDrop Plus synchroniseert ze allemaal.',
 		places: {
 			android: ['Op je Android-telefoon of -tablet', 'JotDrop op Google Play: deel een link vanuit elke app, spreek een notitie in of maak een foto van een tekst.'],
 			web: ['Op elke computer', 'app.jotdrop.net in je browser. Je hoeft niets te installeren.'],

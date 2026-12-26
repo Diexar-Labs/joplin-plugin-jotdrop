@@ -63,7 +63,7 @@ test('without an account nobody can know: the card shows until it is closed, and
   assert.deepEqual(opened, [['openItem', plugin.ANDROID_APP]]);
   assert.equal(shown.length, 2, 'the window comes back after the button, for the code');
   assert.deepEqual(buttons[0], ['ok', 'android', 'cancel']);
-  for (const words of ['Android-telefoon', 'app.jotdrop.net in je browser', 'In Obsidian', 'Web Clipper', 'Free synchroniseert 2 apparaten', 'blijven in Joplin']) assert.ok(shown[0].includes(words), words);
+  for (const words of ['Android-telefoon', 'app.jotdrop.net in je browser', 'In Obsidian', 'Web Clipper', 'hangt af van je abonnement', 'blijven in Joplin']) assert.ok(shown[0].includes(words), words);
   assert.match(shown[0], /<details style/, 'closed at first: with the list open, the buttons fall outside a low Joplin window');
   state.settings.phoneCardClosed = true;
   assert.equal(await plugin.phoneCard(), false);
