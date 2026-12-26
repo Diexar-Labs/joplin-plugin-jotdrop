@@ -31,6 +31,7 @@ const STRINGS = {
     changed: 'This checklist changed in the meantime. The board shows the latest version again.', failed: 'That did not work. Please try again.',
     saved: 'Note saved', due: 'Due', overdue: 'Overdue', notes: (n) => (n === 1 ? '1 note' : `${n} notes`),
     cloudOff: 'JotDrop Cloud', cloudOn: '✓ Cloud', cloudProblem: '⚠ Cloud', cloudTitle: 'Bring in notes from the JotDrop app',
+    phoneCard: { title: 'Get JotDrop on your Android phone', text: 'Share a link from any app, speak a note or take a photo of a text, and find it here in Joplin. It comes in through JotDrop Cloud, one way: notes you make in Joplin stay in Joplin. The app is free. JotDrop Cloud Free syncs 2 devices, and every app or browser you connect counts as one.', get: 'Get it on Google Play', close: "Don't show again" },
     archive: 'Archive', unarchive: 'Back to the board', archived: 'Note archived', unarchived: 'Note back on the board', archiveView: 'Archive', archiveEmpty: 'Nothing in the archive.',
     undo: 'Undo', undone: 'Undone', pinnedNote: 'Note pinned', unpinnedNote: 'Note unpinned',
     remind: 'Remind me', laterToday: 'Later today', tomorrow: 'Tomorrow', nextWeek: 'Next week', pickTime: 'Pick a date and time', setReminder: 'Set reminder', removeReminder: 'Remove reminder', reminderAndroid: 'Allow notifications for Joplin in your phone settings, or this reminder stays silent.',
@@ -72,6 +73,7 @@ const STRINGS = {
     changed: 'Deze checklist is intussen veranderd. Het bord toont weer de nieuwste versie.', failed: 'Dat lukte niet. Probeer het nog eens.',
     saved: 'Notitie bewaard', due: 'Klaar op', overdue: 'Te laat', notes: (n) => (n === 1 ? '1 notitie' : `${n} notities`),
     cloudOff: 'JotDrop Cloud', cloudOn: '✓ Cloud', cloudProblem: '⚠ Cloud', cloudTitle: 'Notities uit de JotDrop-app binnenhalen',
+    phoneCard: { title: 'Zet JotDrop ook op je Android-telefoon', text: 'Deel een link vanuit elke app, spreek een notitie in of maak een foto van een tekst, en vind het hier in Joplin terug. Het komt binnen via JotDrop Cloud, in één richting: notities die je in Joplin maakt, blijven in Joplin. De app is gratis. JotDrop Cloud Free synchroniseert 2 apparaten, en elke app of browser die je koppelt telt als één.', get: 'Haal hem op Google Play', close: 'Niet meer tonen' },
     archive: 'Archiveren', unarchive: 'Terug op het bord', archived: 'Notitie gearchiveerd', unarchived: 'Notitie staat weer op het bord', archiveView: 'Archief', archiveEmpty: 'Niets in het archief.',
     undo: 'Ongedaan maken', undone: 'Ongedaan gemaakt', pinnedNote: 'Notitie vastgezet', unpinnedNote: 'Notitie losgemaakt',
     remind: 'Herinner me', laterToday: 'Later vandaag', tomorrow: 'Morgen', nextWeek: 'Volgende week', pickTime: 'Kies datum en tijd', setReminder: 'Herinnering zetten', removeReminder: 'Herinnering weghalen', reminderAndroid: 'Sta meldingen voor Joplin toe in je telefooninstellingen, anders blijft deze herinnering stil.',
@@ -163,7 +165,7 @@ const MAX_TAG_CHIPS = 4;
 let justTicked;
 const cardPreviews = new Map();
 // `paper` is the open Paper drawer ("paper drawer") or one small drawer ("paper drawer/work"), or ''.
-const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, showCardDetails: true, showCardImages: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
+const state = { cloud: null, cards: [], folders: [], drawers: [], paperTipClosed: false, phoneCard: false, showCardDetails: true, showCardImages: true, boardFolder: '', query: '', folderId: '', tag: '', paper: '', archive: false, found: null };
 const desktopBoard = () => document.documentElement.dataset.platform === 'desktop';
 const boardScroller = () => desktopBoard() ? document.getElementById('jotdrop-root') : (document.scrollingElement || document.documentElement);
 const boardViewportBottom = () => desktopBoard() ? boardScroller().getBoundingClientRect().bottom : window.innerHeight;
@@ -284,6 +286,7 @@ const UNBOX = 'M20.55 5.22l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.
 const PENCIL = 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z';
 // A paper tray for the Paper drawer; the box above already means the Archive here.
 const TRAY = 'M19 3H4.99C3.88 3 3.01 3.89 3.01 5L3 19c0 1.1.88 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.11-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H4.99V5H19v10z';
+const PHONE = 'M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z';
 const PLUS = 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z';
 const DOTS = 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z';
 const SHARE = 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z';
@@ -421,10 +424,10 @@ async function load() {
   // Straight cards (#48) is only a look, so the cards are not rebuilt for it.
   document.documentElement.dataset.cards = data.straightCards ? 'straight' : '';
   // Nothing changed for the board (our own write coming back, a note it does not show): cards stay put.
-  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.showCardDetails, data.showCardImages, data.boardFolder]);
+  const same = JSON.stringify([data.cards, data.folders, data.drawers, data.paperTipClosed, data.phoneCard, data.showCardDetails, data.showCardImages, data.boardFolder]);
   if (same === lastData && !freshOpen) return;
   lastData = same;
-  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, showCardDetails: data.showCardDetails !== false, showCardImages: data.showCardImages !== false, boardFolder: data.boardFolder });
+  Object.assign(state, { cards: data.cards, folders: data.folders, drawers: data.drawers || [], paperTipClosed: !!data.paperTipClosed, phoneCard: !!data.phoneCard, showCardDetails: data.showCardDetails !== false, showCardImages: data.showCardImages !== false, boardFolder: data.boardFolder });
   if (state.query.trim()) runSearch(true);
   renderAll(freshOpen);
   if (data.draft) restoreDraft(data.draft);
@@ -1085,6 +1088,16 @@ function paperIntro(tip) {
   return box;
 }
 
+// Where else JotDrop runs, on the plain board: the Android app, until the card is closed or the account has that app.
+function phoneCard() {
+  const box = h('section', { class: 'jd-paper-intro is-tip', 'aria-label': t.phoneCard.title },
+    h('div', { class: 'jd-paper-intro-head' }, icon(PHONE), h('strong', { text: t.phoneCard.title })),
+    h('p', { text: t.phoneCard.text }),
+    h('button', { type: 'button', class: 'jd-chip', onclick: () => post({ type: 'androidApp' }).catch(() => toast(t.failed)) }, t.phoneCard.get), ' ',
+    h('button', { type: 'button', class: 'jd-chip', onclick: () => { state.phoneCard = false; box.remove(); post({ type: 'closePhoneCard' }).catch(() => {}); } }, t.phoneCard.close));
+  return box;
+}
+
 function dayShown(day) {
   if (locale.startsWith('en')) return shortDate(day);
   const [y, m, d] = day.split('-').map(Number);
@@ -1185,6 +1198,7 @@ async function renderGrid(fromTop) {
   const emptyDrawer = state.paper && !cards.length && !state.query.trim() && !state.tag && !state.archive;
   if (emptyDrawer) parts.push(paperIntro(false));
   else if (state.paper && cards.length && !state.paperTipClosed) parts.push(paperIntro(true));
+  else if (state.phoneCard && cards.length && !state.paper && !state.archive && !state.query.trim() && !state.tag) parts.push(phoneCard());
   if (pinned.length) parts.push(h('h2', { class: 'jd-section', text: t.pinned }), boxes.pinned);
   if (pinned.length && others.length) parts.push(h('h2', { class: 'jd-section', text: t.others }));
   if (others.length) parts.push(boxes.others);

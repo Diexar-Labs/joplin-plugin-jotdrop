@@ -240,6 +240,8 @@ Uninstall the plugin and your notes are still your Joplin notes. Only the board 
 
 ## The rest of JotDrop: Android app and JotDrop Cloud
 
+The plugin mentions these too: the JotDrop Cloud window lists where else JotDrop runs, and on the desktop the board can show one card about the Android app. Close the card and it stays away; with the Android app on your JotDrop Cloud account it does not show. The texts are part of the plugin, and there are no ads for other companies.
+
 JotDrop for Joplin is part of [JotDrop](https://jotdrop.net/), the private Google Keep alternative. You don't need any of the below to use the board. It is there if you want to [catch notes on your phone and find them in Joplin](#from-the-jotdrop-app-into-joplin), if you ever want Keep-style notes outside Joplin, or for someone you know who does.
 
 ### The JotDrop Android app
