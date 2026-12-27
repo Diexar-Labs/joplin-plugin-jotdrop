@@ -274,7 +274,7 @@ The optional, end-to-end encrypted sync for the JotDrop app, the Obsidian plugin
 | | **Free** | **Plus** |
 | --- | --- | --- |
 | Encrypted cloud storage | 250 MB | 10 GB |
-| Devices that sync | 2 | No plan limit |
+| Devices that sync | Limited | No plan limit |
 | Largest synced file | 25 MB | 200 MB |
 | Time machine | 30 days | Full available history |
 | End-to-end encryption | Included | Included |
@@ -298,7 +298,7 @@ It sits on top of Joplin's own sync, so it follows whichever target you use. We 
 That is up to your Joplin settings. Joplin's end-to-end encryption is optional and off by default. Turn it on in Joplin and the plugin data travels with it.
 
 **Do I need a JotDrop account or JotDrop Cloud?**
-Not for the board. Without JotDrop Cloud the plugin has no account and no server, and without Ask JotDrop no network requests of its own. You only need the cloud to bring in notes from the JotDrop app or to share a note by link, and the free plan is enough for a phone and one Joplin. Ask JotDrop needs no JotDrop account either, only a key from the AI service you pick, or a model on your own computer.
+Not for the board. Without JotDrop Cloud the plugin has no account and no server, and without Ask JotDrop no network requests of its own. You only need the cloud to bring in notes from the JotDrop app or to share a note by link. Every app and browser you connect counts as a device. The free plan limits how many devices sync; JotDrop Plus has no limit. Ask JotDrop needs no JotDrop account either, only a key from the AI service you pick, or a model on your own computer.
 
 **Does JotDrop see what I ask Ask JotDrop?**
 No. Your request and the notes that go along travel from Joplin on your computer or phone straight to the AI service you picked, with your own key. With a local model such as Ollama on your own computer, they stay on that computer.
