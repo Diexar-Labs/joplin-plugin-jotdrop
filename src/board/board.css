@@ -264,6 +264,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .jd-filters .jd-folder { order: 3; flex: 1 1 100%; }
 }
 .card-audio { display: block; width: 100%; height: 36px; margin: 2px 0 8px; }
+/* On a narrow card the browser's own player pushes its speaker and three dots past its edge, most of all when the volume
+   slider comes out (#52). The times make room: while the mouse is on the player, and for good where they never fit.
+   The narrowest players also get a shorter time bar and slider. Sizes of Chromium's player: 288px fits all of it. */
+.card-audio { container-type: inline-size; }
+@container (max-width: 304px) {
+  @media (hover: hover) {
+    .card-audio:is(:hover, :focus)::-webkit-media-controls-current-time-display,
+    .card-audio:is(:hover, :focus)::-webkit-media-controls-time-remaining-display { display: none; }
+  }
+}
+@container (max-width: 236px) {
+  .card-audio::-webkit-media-controls-current-time-display,
+  .card-audio::-webkit-media-controls-time-remaining-display { display: none; }
+  .card-audio::-webkit-media-controls-timeline { min-width: 0; padding: 0 6px; overflow: hidden; }
+  .card-audio::-webkit-media-controls-volume-control-container { min-width: 32px; }
+  .card-audio::-webkit-media-controls-volume-slider { flex-shrink: 1; min-width: 0; }
+  .card-audio::-webkit-media-controls-volume-control-hover-background { max-width: 100%; }
+}
 
 /* Drawing (shared editor in cloud-shared/drawing-editor.mjs) over the board: the paper is always white, like the saved picture. */
 .jd-draw-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding: 12px; overflow: auto; background: color-mix(in srgb, var(--ink) 45%, transparent); }
